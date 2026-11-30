@@ -4,6 +4,8 @@ import * as client from '../api/client.js';
 import { account as accountApi, auth as authApi, businesses as businessApi } from '../api/endpoints.js';
 import { saveBusinessId, getDeviceId } from '../api/storage.js';
 import { forgetLocalBooks } from '../lib/localBooks.js';
+import { cancelKhataReminders } from '../lib/dueReminders.js';
+import { clearDevice } from '../lib/signOutCleanup.js';
 
 /**
  * Session state for the whole app.
@@ -155,9 +157,8 @@ export const AuthProvider = ({ children }) => {
   const signOut = useCallback(async () => {
     // Best effort: the local session is gone either way, so a failed call must not strand
     // the user on a screen they can no longer use.
-    await authApi.logout().catch(() => undefined);
-    await client.forgetTokens();
-    await saveBusinessId(null);
+    // Reminders name this account's customers; the next person on this phone must not get them.
+    await clearDevice({ logout: authApi.logout, forgetTokens: client.forgetTokens, saveBusinessId, cancelReminders: cancelKhataReminders });
     apply({ status: 'unauthenticated', user: null, businessId: null, notice: null });
   }, [apply]);
 
@@ -180,8 +181,8 @@ export const AuthProvider = ({ children }) => {
       notice = 'account_delete_unconfirmed';
     }
     const stores = (userRef.current?.businesses ?? []).map((b) => b.businessId);
-    await client.forgetTokens();
-    await saveBusinessId(null);
+    // The server has already ended every session, so there is no logout call.
+    await clearDevice({ forgetTokens: client.forgetTokens, saveBusinessId, cancelReminders: cancelKhataReminders });
     apply({ status: 'unauthenticated', user: null, businessId: null, notice });
     // The account's data is gone from the server; the offline copy of its books goes from this phone too.
     if (notice === 'account_deleted') forgetLocalBooks(stores).catch(() => undefined);

@@ -1,5 +1,6 @@
 import * as Notifications from 'expo-notifications';
 import { nextMondayMorning } from './book.js';
+import { cancelKhataRemindersWith } from './signOutCleanup.js';
 
 /**
  * A khata due date becomes a reminder for the owner at 9 in the morning that day, on this
@@ -41,3 +42,6 @@ export const scheduleWeeklySummary = async ({ count, title, body }) => {
   });
   return true;
 };
+
+/** Signing out (or deleting the account) stops this phone reminding about that account's customers. */
+export const cancelKhataReminders = () => cancelKhataRemindersWith(Notifications);

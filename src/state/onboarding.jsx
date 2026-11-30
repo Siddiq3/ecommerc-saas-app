@@ -1,4 +1,6 @@
-import { createContext, useCallback, useContext, useMemo, useState } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { useAuth } from './auth.jsx';
+import { draftOnAuthChange } from '../lib/signOutCleanup.js';
 
 /**
  * Everything the merchant has told us during setup, held above the navigator.
@@ -53,6 +55,16 @@ export const OnboardingProvider = ({ children }) => {
   }, []);
 
   const reset = useCallback(() => setDraft(initial), []);
+
+  // Signing out ends this person's setup: the next one on this phone must not see their name, email,
+  // phone or store details prefilled. Only a sign-out (authenticated → not): setup's first steps run signed out.
+  const { status } = useAuth();
+  const wasSignedIn = useRef(false);
+  useEffect(() => {
+    const next = draftOnAuthChange(wasSignedIn.current, status);
+    wasSignedIn.current = next.wasSignedIn;
+    if (next.reset) reset();
+  }, [status, reset]);
 
   const value = useMemo(() => ({ draft, update, reset }), [draft, update, reset]);
   return <OnboardingContext.Provider value={value}>{children}</OnboardingContext.Provider>;

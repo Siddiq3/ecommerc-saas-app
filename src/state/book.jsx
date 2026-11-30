@@ -11,6 +11,7 @@ import { dropReceipt, keepReceipt } from '../lib/receipts.js';
 import { readParty } from '../lib/bookQueries.js';
 import { scheduleDueReminder } from '../lib/dueReminders.js';
 import { bookFile, noteBookClosing } from '../lib/localBooks.js';
+import { canUseBook } from '../lib/bookAccess.js';
 import { cacheProduct, refreshCatalog, uncacheProduct } from '../lib/productCache.js';
 
 /**
@@ -27,8 +28,11 @@ export const newShareToken = () => shareToken((n) => Crypto.getRandomBytes(n));
 const BookContext = createContext(null);
 
 export const BookProvider = ({ children }) => {
-  const { businessId } = useAuth();
-  return <BookSession key={businessId ?? 'signed-out'} businessId={businessId}>{children}</BookSession>;
+  const { businessId, user } = useAuth();
+  const membership = user?.businesses?.find((b) => b.businessId === businessId);
+  // The book stays on the phone after sign-out, so it opens only for a member allowed to read it.
+  const open = businessId && canUseBook(membership) ? businessId : null;
+  return <BookSession key={open ?? 'signed-out'} businessId={open}>{children}</BookSession>;
 };
 
 const BookSession = ({ children, businessId }) => {
