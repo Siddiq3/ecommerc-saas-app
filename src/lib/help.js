@@ -16,6 +16,8 @@ import { BOOK_HELP } from './help-book.js';
 export const WEB_URL = String(process.env.EXPO_PUBLIC_WEB_URL ?? 'https://storeflick.in').replace(/\/$/, '');
 /** The website has no help page yet; support is by email, the same address its footer shows. */
 export const SUPPORT_URL = 'mailto:support@storeflick.in';
+/** Support on WhatsApp: opens a chat with a first message filled in; the seller taps Send. */
+export const SUPPORT_WHATSAPP_URL = `https://wa.me/919581525613?text=${encodeURIComponent('Hi StoreFlick, I need help with my store.')}`;
 
 const STORE_AND_PRODUCTS = [
   {
@@ -499,6 +501,14 @@ const STORE_AND_PRODUCTS = [
           'Tap the button below to email StoreFlick support.',
         ],
         action: { label: 'Contact support', url: SUPPORT_URL },
+      },
+      {
+        id: 'whatsapp-support',
+        question: 'How do I chat with StoreFlick support on WhatsApp?',
+        steps: [
+          'Tap the button below to message StoreFlick support on WhatsApp.',
+        ],
+        action: { label: 'Chat on WhatsApp', url: SUPPORT_WHATSAPP_URL },
       },
     ],
   },
