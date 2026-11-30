@@ -7,6 +7,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { bookPartySchema } from '@storeflick/validation';
 import { Screen } from '../../src/components/Screen.jsx';
+import { AdBanner } from '../../src/components/AdBanner.jsx';
 import { Sheet } from '../../src/components/Sheet.jsx';
 import { Body, Button, Caption, Card, Divider, EmptyState, Loading, Touchable } from '../../src/components/ui.jsx';
 import { FilterChips, SearchBar } from '../../src/components/Filters.jsx';
@@ -270,6 +271,8 @@ export default function Khata() {
             </>
           ) : <Caption>{t('Nobody owes you anything right now.')}</Caption>}
         </Sheet>
+
+        <AdBanner />
 
         <PartyPicker addOnly type={tab} visible={adding} onClose={() => setAdding(false)} onPick={(p) => router.push(`/khata/${p.partyId}`)} />
       </Screen>

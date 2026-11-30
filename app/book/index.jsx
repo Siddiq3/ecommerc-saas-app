@@ -7,6 +7,7 @@ import { Body, Button, Caption, Card, Divider, Heading, Pill, Row, Touchable } f
 import { CATEGORY_LABELS, KIND_LABELS, MODE_LABELS, MoneyLine, SectionTitle, SyncBadge } from '../../src/components/book.jsx';
 import { itemsSummary } from '../../src/components/BillItems.jsx';
 import { HelpButton } from '../../src/components/Help.jsx';
+import { AdBanner } from '../../src/components/AdBanner.jsx';
 import { dayKey, shiftDay } from '../../src/lib/book.js';
 import { readDay } from '../../src/lib/bookQueries.js';
 import { formatDate, formatMoney } from '../../src/lib/format.js';
@@ -204,6 +205,8 @@ export default function DayBook() {
           ))}
         </Card>
       ) : <Caption>{t('No expenses on this day.')}</Caption>}
+
+      <AdBanner />
     </Screen>
   );
 }

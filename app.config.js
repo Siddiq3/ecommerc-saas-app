@@ -21,9 +21,22 @@ const withOptionalPortrait = (config) =>
  * push notifications. Locally it is ./google-services.json (git-ignored); on EAS it comes
  * from the private file variable GOOGLE_SERVICES_JSON (`eas env:create --type file`).
  */
+/**
+ * AdMob app ids (public, not secrets). iOS has no StoreFlick AdMob app yet, so it keeps Google's test id and the
+ * app shows no ads there in release builds; src/components/AdBanner.jsx has the banner unit id.
+ */
+const ADMOB = [
+  'react-native-google-mobile-ads',
+  {
+    androidAppId: 'ca-app-pub-2818388282601075~1463794209',
+    iosAppId: 'ca-app-pub-3940256099942544~1458002511',
+  },
+];
+
 module.exports = ({ config }) =>
   withOptionalPortrait({
     ...config,
+    plugins: [...(config.plugins ?? []), ADMOB],
     android: {
       ...config.android,
       googleServicesFile: process.env.GOOGLE_SERVICES_JSON ?? './google-services.json',
