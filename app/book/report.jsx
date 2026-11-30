@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Alert as RNAlert, Platform, StyleSheet, View } from 'react-native';
 import DateTimePicker from '@react-native-community/datetimepicker';
 import { Ionicons } from '@expo/vector-icons';
@@ -19,6 +19,7 @@ import { useAuth } from '../../src/state/auth.jsx';
 import { useBook, useBookQuery } from '../../src/state/book.jsx';
 import { useToast } from '../../src/components/Toast.jsx';
 import { useT } from '../../src/state/locale.jsx';
+import { prepareInterstitial, showInterstitial } from '../../src/lib/ads.js';
 import { colors, space } from '../../src/theme.js';
 
 const PERIODS = [{ value: 'week', label: msg('Week') }, { value: 'month', label: msg('Month') }, { value: 'custom', label: msg('Custom') }];
@@ -43,6 +44,8 @@ export default function BookReport() {
   const { business } = useAuth();
   const { stopRepeat } = useBook();
   const today = dayKey();
+  // Leaving reports is a natural break: load a full-screen ad while they read, offer it on the way out.
+  useEffect(() => { prepareInterstitial(); return () => { showInterstitial(); }; }, []);
   const [period, setPeriod] = useState('month');
   const [anchor, setAnchor] = useState(today);
   const [busy, setBusy] = useState(null);

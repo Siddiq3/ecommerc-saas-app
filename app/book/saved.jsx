@@ -1,4 +1,5 @@
 import { Linking, Platform, Share, StyleSheet, View } from 'react-native';
+import { useEffect } from 'react';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { Screen } from '../../src/components/Screen.jsx';
@@ -9,6 +10,7 @@ import { formatMoney } from '../../src/lib/format.js';
 import { useAuth } from '../../src/state/auth.jsx';
 import { useBookQuery } from '../../src/state/book.jsx';
 import { useT } from '../../src/state/locale.jsx';
+import { prepareInterstitial, showInterstitial } from '../../src/lib/ads.js';
 import { colors, space } from '../../src/theme.js';
 
 const readSaved = async (db, entryId) => {
@@ -29,6 +31,10 @@ export default function EntrySaved() {
   const { business } = useAuth();
   const printing = useBillPrinting();
   const saved = useBookQuery((db) => readSaved(db, String(entryId)), [entryId]);
+  useEffect(prepareInterstitial, []);
+  // Done is the owner's own "finished with this bill": the only exit that may show a full-screen ad.
+  // New bill and Gave/Got go straight on to the next customer, untouched.
+  const done = () => { router.back(); showInterstitial(); };
 
   if (!saved) return <Screen footer={<Button title={t('Done')} onPress={() => router.back()} />}><Loading /></Screen>;
   const { party, entry } = saved;
@@ -40,7 +46,7 @@ export default function EntrySaved() {
   // A bill with no customer: the amount, its PDF, and the next bill.
   if (!party) {
     return (
-      <Screen footer={<Button title={t('Done')} size="lg" onPress={() => router.back()} />}>
+      <Screen footer={<Button title={t('Done')} size="lg" onPress={done} />}>
         <View style={styles.hero}>
           <Ionicons name="checkmark-circle" size={64} color="#ffffff" />
           <Body strong style={styles.heroText}>{t('Transaction saved')}</Body>
@@ -72,7 +78,7 @@ export default function EntrySaved() {
   });
 
   return (
-    <Screen footer={<Button title={t('Done')} size="lg" onPress={() => router.back()} />}>
+    <Screen footer={<Button title={t('Done')} size="lg" onPress={done} />}>
       <View style={styles.hero}>
         <Ionicons name="checkmark-circle" size={64} color="#ffffff" />
         <Body strong style={styles.heroText}>{t('Transaction saved')}</Body>
