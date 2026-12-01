@@ -17,7 +17,7 @@ import { draftOnAuthChange } from '../lib/signOutCleanup.js';
  */
 
 const initial = {
-  account: { name: '', email: '', phone: '', password: '', confirm: '' },
+  account: { name: '', email: '', phone: '', password: '', confirm: '', agreed: false },
   /**
    * A fingerprint of the account values already sent to the API. Going back from the code
    * screen and pressing Continue again must not sign up the same person twice — the server

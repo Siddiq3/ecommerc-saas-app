@@ -3,7 +3,7 @@ import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { signupSchema } from '@storeflick/validation';
 import { StepScreen } from '../../src/components/StepScreen.jsx';
-import { LegalNote } from '../../src/components/LegalNote.jsx';
+import { LegalConsent } from '../../src/components/LegalNote.jsx';
 import { Alert, Body, Button, Field, Touchable } from '../../src/components/ui.jsx';
 import { useAuth } from '../../src/state/auth.jsx';
 import { useOnboarding } from '../../src/state/onboarding.jsx';
@@ -19,8 +19,8 @@ const ALREADY_REGISTERED = ['EMAIL_TAKEN', 'PHONE_TAKEN'];
  *
  * Validated live against the same `signupSchema` the API enforces, plus a retype of the
  * password. Continue stays disabled until everything passes; a field explains itself once it
- * has been visited. Continuing is also the agreement to the terms (the note under the
- * button), so `acceptedTerms` is sent as true here.
+ * has been visited. The owner must tick the Terms and Privacy Policy box (unticked by default) before Continue works;
+ * that tick is what is sent as `acceptedTerms`.
  *
  * Values live in the onboarding draft, so coming back from the code screen finds them still
  * filled in — and pressing Continue again with the same values does not sign up twice.
@@ -44,7 +44,7 @@ export default function CreateAccount() {
     email: account.email,
     phone: account.phone,
     password: account.password,
-    acceptedTerms: true,
+    acceptedTerms: account.agreed === true,
     // Off, and not asked here: consent to marketing is not part of creating an account.
     marketingOptIn: false,
   });
@@ -97,7 +97,6 @@ export default function CreateAccount() {
           onPress={() => run().catch(() => undefined)}
         />
       }
-      footerNote={<LegalNote />}
     >
       <Alert message={generalError} />
       {ALREADY_REGISTERED.includes(error?.code) ? (
@@ -180,6 +179,9 @@ export default function CreateAccount() {
           account.confirm && !mismatch ? <Ionicons name="checkmark-circle" size={20} color={colors.success} /> : null
         }
       />
+
+      {/* After the last field and above Continue, so it is seen (and stays visible with the keyboard open). */}
+      <LegalConsent checked={account.agreed === true} onChange={edit('agreed')} />
     </StepScreen>
   );
 }
