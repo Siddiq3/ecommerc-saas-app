@@ -31,6 +31,7 @@ const CATEGORY_LOOK = {
   electronics: { tints: [panelTints.sky, panelTints.lilac, panelTints.mint], icons: ['🎧', '📱', '⌨️', '🔌', '💡', '🖱'] },
   beauty: { tints: [panelTints.rose, panelTints.peach, panelTints.lilac], icons: ['💄', '🧴', '🧼', '💅', '🪞', '🌸'] },
   home: { tints: [panelTints.mint, panelTints.sky, panelTints.butter], icons: ['🏠', '🕯', '🪴', '🛋', '🖼', '🧺'] },
+  restaurant: { tints: [panelTints.peach, panelTints.rose, panelTints.butter], icons: ['🍛', '🍗', '🫓', '🥘', '🍢', '🍮'] },
   food: { tints: [panelTints.peach, panelTints.butter, panelTints.rose], icons: ['🍰', '🥘', '🍪', '☕️', '🍯', '🥗'] },
   sports: { tints: [panelTints.sky, panelTints.mint, panelTints.lilac], icons: ['⚽️', '🏏', '🏸', '🧘', '🚴', '🥊'] },
   books: { tints: [panelTints.butter, panelTints.sky, panelTints.mint], icons: ['📚', '📖', '✏️', '🔖', '📓', '🗞'] },

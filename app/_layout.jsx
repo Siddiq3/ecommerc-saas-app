@@ -149,6 +149,7 @@ const Navigation = () => {
         <Stack.Screen name="settings/storefront" options={{ title: t('Storefront') }} />
         <Stack.Screen name="settings/qr-poster" options={{ title: t('Shop QR poster') }} />
         <Stack.Screen name="settings/delivery" options={{ title: t('Delivery') }} />
+        <Stack.Screen name="settings/restaurant" options={{ title: t('Restaurant') }} />
         <Stack.Screen name="settings/policies/index" options={{ title: t('Policies') }} />
         <Stack.Screen name="settings/policies/[type]" options={{ title: t('Policy') }} />
         <Stack.Screen name="settings/profile" options={{ title: t('Profile') }} />

@@ -28,6 +28,7 @@ export const CATEGORY_OPTIONS = [
   { id: 'electronics', label: 'Electronics', icon: 'headset-outline', category: 'electronics', tint: panelTints.sky },
   { id: 'home', label: 'Home & Living', icon: 'home-outline', category: 'home', tint: panelTints.mint },
   { id: 'grocery', label: 'Food & Grocery', icon: 'basket-outline', category: 'grocery', tint: panelTints.peach },
+  { id: 'restaurant', label: 'Restaurant & Cloud kitchen', icon: 'restaurant-outline', category: 'restaurant', tint: panelTints.rose },
   { id: 'accessories', label: 'Accessories', icon: 'glasses-outline', category: 'fashion', tint: panelTints.lilac },
   { id: 'other', label: 'Other', icon: 'grid-outline', category: 'other', tint: panelTints.sky },
 ];

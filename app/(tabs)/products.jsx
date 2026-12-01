@@ -17,6 +17,8 @@ import { usePaginated } from '../../src/lib/usePaginated.js';
 import { useRefreshOnFocus } from '../../src/lib/useAsync.js';
 import { products as productsApi } from '../../src/api/endpoints.js';
 import { colors, radius, space } from '../../src/theme.js';
+import { isRestaurant, isSoldOutToday, istClock } from '@storeflick/shared';
+import { useToast } from '../../src/components/Toast.jsx';
 
 /**
  * The catalogue.
@@ -43,8 +45,11 @@ const queryFor = (filter) =>
 export default function Products() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const { businessId } = useAuth();
+  const { businessId, business } = useAuth();
   const params = useLocalSearchParams();
+  const toast = useToast();
+  const restaurant = isRestaurant(business);
+  const [toggling, setToggling] = useState(null);
   const t = useT();
   // No website: "Hidden" (from the store) means nothing, so it is not offered as a filter or shown on rows.
   const { books } = usePlan();
@@ -86,6 +91,21 @@ export default function Products() {
   );
 
   useFocusEffect(useRefreshOnFocus(list.reload));
+
+  /** "Sold out today" from the list: the dish greys out on the website at once and comes back tomorrow by itself. */
+  const toggleSoldOut = async (item) => {
+    const soldOutOn = isSoldOutToday(item) ? null : istClock().date;
+    setToggling(item.productId);
+    list.patchItem('productId', item.productId, { soldOutOn });
+    try {
+      await productsApi.update(businessId, item.productId, { soldOutOn });
+    } catch (error) {
+      list.patchItem('productId', item.productId, { soldOutOn: item.soldOutOn ?? null });
+      toast.error(error?.message ?? t('Something went wrong. Try again.'));
+    } finally {
+      setToggling(null);
+    }
+  };
 
   const filtered = query || filter !== 'all';
 
@@ -139,7 +159,12 @@ export default function Products() {
         data={list.items}
         keyExtractor={(item) => item.productId}
         renderItem={({ item }) => (
-          <ProductRow product={item} counterOnly={books} onPress={() => router.push(`/products/${item.productId}`)} />
+          <ProductRow product={item} counterOnly={books} onPress={() => router.push(`/products/${item.productId}`)}
+            kitchen={restaurant ? {
+              soldOut: isSoldOutToday(item),
+              busy: toggling === item.productId,
+              onToggle: () => toggleSoldOut(item),
+            } : null} />
         )}
         ItemSeparatorComponent={Divider}
         ListHeaderComponent={header}

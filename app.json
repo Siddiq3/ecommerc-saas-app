@@ -38,7 +38,8 @@
         "android.permission.READ_MEDIA_IMAGES",
         "android.permission.READ_MEDIA_VIDEO",
         "android.permission.READ_MEDIA_AUDIO",
-        "android.permission.WRITE_CONTACTS"
+        "android.permission.WRITE_CONTACTS",
+        "android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK"
       ],
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive-icon.png",
@@ -82,7 +83,8 @@
         "expo-notifications",
         {
           "color": "#e2511e",
-          "defaultChannel": "store_updates"
+          "defaultChannel": "store_updates",
+          "sounds": ["./assets/sounds/new_order.wav"]
         }
       ],
       [

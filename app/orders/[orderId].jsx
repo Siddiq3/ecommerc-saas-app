@@ -4,6 +4,7 @@ import { useLocalSearchParams, useNavigation, useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import {
   CANCELLATION_REASON_LABELS, CANCELLATION_REASONS, ORDER_STATUS_LABELS, ORDER_TRANSITIONS,
+  isRestaurant, nextKitchenStep, restaurantStatusLabel,
   PAYMENT_METHOD_LABELS, formatMoney,
 } from '@storeflick/shared';
 import {
@@ -30,6 +31,16 @@ import { invoiceHtml } from '../../src/lib/invoiceHtml.js';
 import * as Print from 'expo-print';
 import * as Sharing from 'expo-sharing';
 import { colors, radius, space, type } from '../../src/theme.js';
+
+/** The kitchen's one button, named for what the cook just did. */
+const KITCHEN_ACTIONS = {
+  CONFIRMED: msg('Accept order'),
+  PREPARING: msg('Start preparing'),
+  READY_TO_SHIP: msg('Food is ready'),
+  SHIPPED: msg('Out for delivery'),
+  DELIVERED: msg('Delivered'),
+  PICKED_UP: msg('Picked up'),
+};
 
 /**
  * Order detail — where the merchant actually works.
@@ -70,6 +81,12 @@ export default function OrderDetail() {
   );
 
   const nextStatuses = useMemo(() => ORDER_TRANSITIONS[order?.status] ?? [], [order?.status]);
+  // A restaurant's kitchen moves an order one step at a time, so its next step is one big button.
+  const restaurant = isRestaurant(business);
+  const pickup = order?.delivery?.kind === 'pickup';
+  const kitchenStep = restaurant && order ? nextKitchenStep(order.status, pickup) : null;
+  const kitchenAction = kitchenStep === 'DELIVERED' && pickup ? 'PICKED_UP' : kitchenStep;
+  const statusLabel = (status) => (restaurant ? restaurantStatusLabel(status, pickup) : ORDER_STATUS_LABELS[status]);
 
   useEffect(() => {
     if (order) navigation.setOptions?.({ title: order.orderNumber });
@@ -193,7 +210,16 @@ export default function OrderDetail() {
             {canCancel ? (
               <Button title={t('Cancel order')} variant="danger" full={false} style={{ flex: 1 }} onPress={() => openSheet('cancel')} />
             ) : null}
-            {nextStatuses.length ? (
+            {kitchenStep && nextStatuses.includes(kitchenStep) && !awaitingVerification ? (
+              <Button
+                title={t(KITCHEN_ACTIONS[kitchenAction])}
+                size="lg"
+                full={false}
+                style={{ flex: 1.6 }}
+                loading={settingStatus}
+                onPress={() => setStatus({ status: kitchenStep }).catch(() => undefined)}
+              />
+            ) : nextStatuses.length ? (
               // Quieter while a payment waits to be checked: that card holds the one primary action.
               <Button
                 title={t('Update status')}
@@ -213,7 +239,7 @@ export default function OrderDetail() {
           <Body strong>{t('Placed {time}', { time: relativeTime(order.createdAt) })}</Body>
           <Caption>{formatDate(order.createdAt)}</Caption>
         </View>
-        <StatusPill status={order.status} />
+        <StatusPill status={order.status} pickup={pickup} />
       </Row>
 
       {/* Payment sits first whenever it is blocking: it is the decision the merchant
@@ -313,6 +339,7 @@ export default function OrderDetail() {
             value={order.totals?.deliveryFee ?? 0}
             display={order.totals?.deliveryFee ? undefined : t('Free')}
           />
+          {order.totals?.packagingFee ? <TotalLine label={t('Packaging')} value={order.totals.packagingFee} /> : null}
           {order.delivery?.estimate ? (
             <Caption style={styles.estimate}>{t('{estimate} (estimated at checkout)', { estimate: order.delivery.estimate.label })}</Caption>
           ) : null}
@@ -347,7 +374,12 @@ export default function OrderDetail() {
         <Divider style={styles.innerDivider} />
         <Body strong>{order.customer?.name ?? t('Guest')}</Body>
         <Caption>{order.customer?.mobile ? `+91 ${order.customer.mobile}` : t('No number on file')}</Caption>
-        {order.address ? (
+        {pickup ? (
+          <Row gap={space.xs} style={styles.address}>
+            <Ionicons name="bag-handle-outline" size={16} color={colors.accent700} />
+            <Body strong style={{ color: colors.accent700 }}>{t('Takeaway: the customer collects this order')}</Body>
+          </Row>
+        ) : order.address?.houseNo ? (
           <Body muted style={styles.address}>
             {[order.address.houseNo, order.address.street, order.address.area, order.address.landmark, order.address.city, order.address.state, order.address.pincode]
               .filter(Boolean)
@@ -390,7 +422,7 @@ export default function OrderDetail() {
             onPress={() => submitAction(updateOrderStatusSchema, { status, ...noteValue }, setStatus)}
             style={styles.sheetRow}
           >
-            <Body strong style={{ flex: 1 }}>{t(ORDER_STATUS_LABELS[status])}</Body>
+            <Body strong style={{ flex: 1 }}>{t(statusLabel(status))}</Body>
             <Ionicons name="chevron-forward" size={18} color={colors.ink400} />
           </Touchable>
         ))}

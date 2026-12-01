@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Image, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { formatMoney, toMajor } from '@storeflick/shared';
+import { formatMoney, isRestaurant, istClock, toMajor } from '@storeflick/shared';
 import { GST_RATES, createCategorySchema, createProductSchema, rupeesText, updateProductSchema, wholeNumberText } from '@storeflick/validation';
 import {
   Alert, Body, Button, Caption, Card, Field, Heading, Row, SelectField, Toggle, Touchable,
@@ -24,6 +24,8 @@ import { visibilityFields } from '../lib/productSettings.js';
 import { check, mergeErrors } from '../lib/validation.js';
 import { colors, radius, shadow, space, type } from '../theme.js';
 import { useT } from '../state/locale.jsx';
+import { useAuth } from '../state/auth.jsx';
+import { DietPicker } from './DietMark.jsx';
 
 /**
  * The product form, shared by create and edit.
@@ -139,7 +141,13 @@ export const ProductForm = ({ businessId, initial, categories = [], onSubmit, su
   const [hsn, setHsn] = useState(initial?.hsn ?? '');
   const [stock, setStock] = useState(String(initial?.stock ?? 0));
   const [lowStockThreshold, setLowStockThreshold] = useState(String(initial?.lowStockThreshold ?? 5));
-  const [trackInventory, setTrackInventory] = useState(initial?.trackInventory ?? true);
+  // A restaurant cooks to order: dishes carry a food mark and "sold out today" instead of a stock count.
+  const { business } = useAuth();
+  const restaurant = isRestaurant(business);
+  const [diet, setDiet] = useState(initial?.diet ?? null);
+  const today = istClock().date;
+  const [soldOutToday, setSoldOutToday] = useState(initial?.soldOutOn === today);
+  const [trackInventory, setTrackInventory] = useState(initial?.trackInventory ?? !restaurant);
   const [active, setActive] = useState(initial?.active ?? true);
   const [featured, setFeatured] = useState(initial?.featured ?? false);
   const [categoryId, setCategoryId] = useState(initial?.categoryId ?? null);
@@ -197,6 +205,13 @@ export const ProductForm = ({ businessId, initial, categories = [], onSubmit, su
     if (gstRate !== null) payload.gstRate = gstRate;
     if (hsn.trim() || initial?.hsn) payload.hsn = hsn.trim();
     if (mrp.trim()) payload.mrp = parseInto(mrpField, mrp, 'mrp', textErrors);
+    if (restaurant) {
+      if (!diet) textErrors.diet = t('Choose Veg, Non-veg or Egg');
+      else payload.diet = diet;
+      payload.trackInventory = false;
+      if (soldOutToday) payload.soldOutOn = today;
+      else if (initial?.soldOutOn) payload.soldOutOn = null;
+    }
     const usingVariants = hasVariants && variantRows.length > 0;
 
     if (usingVariants) {
@@ -225,7 +240,7 @@ export const ProductForm = ({ businessId, initial, categories = [], onSubmit, su
       // options off gets their variants actually removed.
       payload.variantOptions = [];
       payload.variants = [];
-      if (trackInventory) {
+      if (trackInventory && !restaurant) {
         payload.stock = parseInto(stockField, stock, 'stock', textErrors);
         payload.lowStockThreshold = parseInto(thresholdField, lowStockThreshold, 'lowStockThreshold', textErrors);
       }
@@ -318,8 +333,14 @@ export const ProductForm = ({ businessId, initial, categories = [], onSubmit, su
           error={fieldErrors.name}
         />
 
+        {restaurant ? (
+          <>
+            <DietPicker value={diet} onChange={(value) => { setDiet(value); if (errors.diet) setErrors((e) => ({ ...e, diet: undefined })); }} />
+            {fieldErrors.diet ? <Caption style={{ color: colors.danger, marginTop: -space.sm, marginBottom: space.md }}>{fieldErrors.diet}</Caption> : null}
+          </>
+        ) : null}
         <SelectField
-          label={t('Category')}
+          label={restaurant ? t('Menu section') : t('Category')}
           value={selectedCategory?.name}
           placeholder={t('No category')}
           onPress={() => setCategorySheet(true)}
@@ -362,7 +383,7 @@ export const ProductForm = ({ businessId, initial, categories = [], onSubmit, su
             containerStyle={{ flexGrow: 1, flexBasis: 130 * fontScale, marginBottom: 0 }}
             error={fieldErrors.price}
           />
-          <Field
+          {restaurant ? null : (<Field
             label={t('MRP')}
             value={mrp}
             onChangeText={edit(setMrp, 'mrp')}
@@ -372,7 +393,7 @@ export const ProductForm = ({ businessId, initial, categories = [], onSubmit, su
             containerStyle={{ flexGrow: 1, flexBasis: 130 * fontScale, marginBottom: 0 }}
             hint={t('Struck through')}
             error={fieldErrors.mrp}
-          />
+          />)}
         </Row>
       </FormSection>
 
@@ -409,6 +430,18 @@ export const ProductForm = ({ businessId, initial, categories = [], onSubmit, su
         ) : null}
       </FormSection>
 
+      {restaurant ? (
+        <FormSection title={t('Availability')} delay={120}>
+          <Card style={styles.card}>
+            <Toggle
+              label={t('Sold out today')}
+              hint={t('Customers see it greyed out. It comes back on the menu tomorrow by itself.')}
+              value={soldOutToday}
+              onChange={setSoldOutToday}
+            />
+          </Card>
+        </FormSection>
+      ) : (
       <FormSection title={t('Inventory')} delay={120}>
         {/* With options on, stock lives on each combination and the total is the API's to
             work out — showing a second stock box here would invite a number that loses. */}
@@ -500,6 +533,7 @@ export const ProductForm = ({ businessId, initial, categories = [], onSubmit, su
           error={fieldErrors.hsn}
         />
       </FormSection>
+      )}
 
       {books ? null : (
       <FormSection title={t('Visibility')} delay={160}>

@@ -17,6 +17,7 @@ import { businesses as businessApi } from '../../src/api/endpoints.js';
 import { storeUrl as storeAddress, storeHostname } from '../../src/lib/storefront.js';
 import { WEB_URL } from '../../src/lib/help.js';
 import { colors, radius, space, type } from '../../src/theme.js';
+import { isRestaurant } from '@storeflick/shared';
 import { forgetLocalBooks } from '../../src/lib/localBooks.js';
 
 /**
@@ -177,6 +178,10 @@ export default function Account() {
         <Item icon="storefront-outline" label={t('Store details & payments')} onPress={() => router.push('/settings/store')} />
         <Item icon="color-palette-outline" label={t('Storefront')} onPress={() => router.push('/settings/storefront')} />
         <Item icon="qr-code-outline" label={t('Shop QR poster')} onPress={() => router.push('/settings/qr-poster')} />
+        {/* FSSAI, hours and charges are the owner's to change (business:write / settings:write). */}
+        {isRestaurant(business) && business?.role === 'owner' ? (
+          <Item icon="restaurant-outline" label={t('Restaurant: FSSAI, hours, charges')} onPress={() => router.push('/settings/restaurant')} />
+        ) : null}
         <Item icon="bicycle-outline" label={t('Delivery')} onPress={() => router.push('/settings/delivery')} />
         <Item icon="shield-checkmark-outline" label={t('Policies')} onPress={() => router.push('/settings/policies')} />
         {/* Hidden for now: subscription is managed on the website.

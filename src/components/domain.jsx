@@ -8,12 +8,18 @@ import { colors, fonts, radius, space, type } from '../theme.js';
 import { formatMoney, formatDate, initials, shortAgo } from '../lib/format.js';
 import { msg } from '../lib/i18n.js';
 import { useT } from '../state/locale.jsx';
+import { DietMark } from './DietMark.jsx';
+import { useAuth } from '../state/auth.jsx';
+import { isRestaurant, restaurantStatusLabel } from '@storeflick/shared';
 
 /** Shared pieces that know about the domain: orders, products, customers. */
 
-export const StatusPill = ({ status }) => {
+/** An order's status; a restaurant's in kitchen words ("Preparing", "Ready for pickup"), from the same stored status. */
+export const StatusPill = ({ status, pickup = false }) => {
   const t = useT();
-  return <Pill label={t(ORDER_STATUS_LABELS[status] ?? status)} tone={ORDER_STATUS_TONE[status] ?? 'slate'} />;
+  const { business } = useAuth();
+  const label = isRestaurant(business) ? restaurantStatusLabel(status, pickup) : ORDER_STATUS_LABELS[status] ?? status;
+  return <Pill label={t(label)} tone={ORDER_STATUS_TONE[status] ?? 'slate'} />;
 };
 
 export const PaymentPill = ({ paymentStatus, paymentMethod }) => {
@@ -72,7 +78,7 @@ export const OrderRow = ({ order, onPress }) => {
         {/* "Verify payment" says everything "Awaiting payment" would, plus what to do about it. */}
         {order.paymentStatus === 'PENDING_VERIFICATION' && order.status === 'PENDING_PAYMENT'
           ? null
-          : <StatusPill status={order.status} />}
+          : <StatusPill status={order.status} pickup={order.delivery?.kind === 'pickup'} />}
         {order.paymentStatus === 'PENDING_VERIFICATION' ? <Pill label={t('Verify payment')} tone="amber" /> : null}
         {order.duplicateUtr ? <Pill label={t('Duplicate reference')} tone="red" /> : null}
       </Row>
@@ -82,7 +88,11 @@ export const OrderRow = ({ order, onPress }) => {
   );
 };
 
-export const ProductRow = ({ product, onPress, counterOnly = false }) => {
+/**
+ * `kitchen`: a restaurant's dish. It shows its food mark, and instead of a stock count a switch for "sold out today",
+ * which the cook flips from this list without opening the dish.
+ */
+export const ProductRow = ({ product, onPress, counterOnly = false, kitchen = null }) => {
   const t = useT();
   const stockDot = { in_stock: colors.success, low_stock: colors.warning, out_of_stock: colors.danger }[product.stockLabel] ?? colors.ink400;
   const stockText = {
@@ -103,9 +113,12 @@ export const ProductRow = ({ product, onPress, counterOnly = false }) => {
         ) : null}
       </View>
       <View style={styles.rowBody}>
-        <Body strong numberOfLines={2}>{product.name}</Body>
+        <Row gap={space.xs} align="flex-start">
+          {kitchen ? <View style={{ paddingTop: 3 }}><DietMark diet={product.diet} size={14} /></View> : null}
+          <Body strong numberOfLines={2} style={{ flex: 1 }}>{product.name}</Body>
+        </Row>
         {/* The item code, so a shopkeeper learns the codes they type at the counter. */}
-        {product.sku ? (
+        {product.sku && !kitchen ? (
           <Row gap={4}>
             <Ionicons name="barcode-outline" size={13} color={colors.ink500} />
             <Caption style={styles.code}>{product.sku}</Caption>
@@ -117,7 +130,9 @@ export const ProductRow = ({ product, onPress, counterOnly = false }) => {
           {off > 0 ? <Caption style={styles.off}>{t('{n}% off', { n: off })}</Caption> : null}
         </Row>
         <Row gap={6} style={styles.rowPills}>
-          {product.trackInventory ? (
+          {kitchen ? (
+            <Caption style={kitchen.soldOut ? { color: colors.danger } : { color: colors.success }}>{kitchen.soldOut ? t('Sold out today') : t('Available')}</Caption>
+          ) : product.trackInventory ? (
             <>
               <View style={[styles.stockDot, { backgroundColor: stockDot }]} />
               <Caption style={{ color: stockDot === colors.ink400 ? colors.ink500 : stockDot }}>{stockText}</Caption>
@@ -128,7 +143,15 @@ export const ProductRow = ({ product, onPress, counterOnly = false }) => {
           {!product.active && !counterOnly ? <Pill label={t('Hidden')} tone="slate" style={{ marginLeft: space.xs }} /> : null}
         </Row>
       </View>
-      <Ionicons name="chevron-forward" size={18} color={colors.ink400} />
+      {kitchen ? (
+        <Touchable onPress={kitchen.onToggle} disabled={kitchen.busy} style={[styles.soldOutSwitch, kitchen.soldOut && styles.soldOutOn]}
+          accessibilityRole="switch" accessibilityState={{ checked: kitchen.soldOut, busy: kitchen.busy }}
+          accessibilityLabel={t('Sold out today')}>
+          <Caption style={{ color: kitchen.soldOut ? '#ffffff' : colors.ink700, fontWeight: '600' }} numberOfLines={1}>
+            {kitchen.soldOut ? t('Sold out') : t('Mark sold out')}
+          </Caption>
+        </Touchable>
+      ) : <Ionicons name="chevron-forward" size={18} color={colors.ink400} />}
     </Touchable>
   );
 };
@@ -288,6 +311,8 @@ const TimelineStep = ({ row, last }) => {
 };
 
 const styles = StyleSheet.create({
+  soldOutSwitch: { minHeight: 40, minWidth: 92, paddingHorizontal: space.md, borderRadius: radius.pill, borderWidth: 1, borderColor: colors.line, alignItems: 'center', justifyContent: 'center' },
+  soldOutOn: { backgroundColor: colors.danger, borderColor: colors.danger },
   code: { color: colors.ink500, letterSpacing: 0.3 },
   row: {
     flexDirection: 'row',

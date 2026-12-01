@@ -31,6 +31,18 @@ export async function registerForPush() {
         sound: 'default',
         vibrationPattern: [0, 250, 250, 250],
       });
+      // A restaurant's new order: a longer chime and vibration at the top priority, so it is heard over a kitchen.
+      // The API sends a restaurant's new orders here and everything else to store_updates.
+      await Notifications.setNotificationChannelAsync('new_orders', {
+        name: 'New orders (kitchen)',
+        description: 'Rings loudly for every new restaurant order',
+        importance: Notifications.AndroidImportance.MAX,
+        sound: 'new_order.wav',
+        vibrationPattern: [0, 600, 300, 600, 300, 600],
+        // The alert carries a customer's name and order total: the phone's own lock-screen privacy setting decides.
+        lockscreenVisibility: Notifications.AndroidNotificationVisibility.PRIVATE,
+        bypassDnd: false,
+      });
     }
 
     let perm = await Notifications.getPermissionsAsync();
