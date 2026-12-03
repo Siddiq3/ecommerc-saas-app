@@ -12,6 +12,9 @@ import {
   CATEGORY_LABELS, GroupLabel, KIND_LABELS, KhataStatusBar, MODE_LABELS, PartyPicker, entryLabel, isSupplier, useBillPrinting, useShop,
 } from '../../src/components/book.jsx';
 import { ItemList, ItemSheet } from '../../src/components/BillItems.jsx';
+import { useAgriBook } from '../../src/components/agri.jsx';
+import { fillAgriLines } from '../../src/lib/agri.js';
+import { usePlan } from '../../src/state/plan.jsx';
 import { Scanner } from '../../src/components/Scanner.jsx';
 import { addOrIncrement } from '../../src/lib/productCache.js';
 import { Sheet } from '../../src/components/Sheet.jsx';
@@ -30,6 +33,8 @@ const amountField = rupeesText('Amount');
 const chips = (labels, keys) => keys.map((value) => ({ value, label: labels[value] }));
 const GOODS = ['sale', 'purchase', 'salesReturn', 'purchaseReturn'];
 const RETURNS = ['salesReturn', 'purchaseReturn'];
+/** A fertilizer shop also enters the stock it started with, batch by batch. */
+const AGRI_KIND_CHOICES = [{ value: 'openingStock', label: msg('Opening stock') }];
 /** The kinds offered at the top of a new entry; "Return" opens its own choice of which way. */
 const KIND_CHOICES = [
   { value: 'sale', label: msg('Bill') }, { value: 'purchase', label: msg('Purchase') },
@@ -48,14 +53,11 @@ const TITLES = {
   sale: msg('New bill'), expense: msg('New expense'), collection: msg('Payment received'),
   opening: msg('Starting cash'), due: msg('Old dues'),
   purchase: msg('New purchase'), salesReturn: msg('Sales return'), purchaseReturn: msg('Return to supplier'),
+  openingStock: msg('Opening stock'),
 };
 const toDate = (day) => { const [y, m, d] = day.split('-').map(Number); return new Date(y, m - 1, d); };
 const GST_CHIPS = BOOK_GST_RATES.filter(Boolean).map((r) => ({ value: r, label: `${r}%` }));
 
-/**
- * One entry: a bill, an expense, a payment received, starting cash or old dues. The amount
- * comes first and is focused, because it is the one thing every entry needs.
- */
 export default function BookEntry() {
   const t = useT();
   const router = useRouter();
@@ -64,6 +66,8 @@ export default function BookEntry() {
   const params = useLocalSearchParams();
   const { db, saveEntry, deleteEntry, saveReceipt, saveRepeat } = useBook();
   const labels = useBookQuery((db) => readExpenseLabels(db)) ?? [];
+  const { agri } = usePlan();
+  const agriBook = useAgriBook(agri, { exceptEntryId: params.entryId ? String(params.entryId) : undefined });
 
   const [existing, setExisting] = useState(null);
   const [kind, setKind] = useState(String(params.kind ?? 'sale'));
@@ -71,6 +75,7 @@ export default function BookEntry() {
   const [simple, setSimple] = useState(params.simple === '1' && !params.entryId);
   // A new entry can arrive pre-filled, e.g. a salary from staff attendance.
   const [amount, setAmount] = useState(params.amount ? String(params.amount) : '');
+  const [amountOnly, setAmountOnly] = useState(false);
   const [mode, setMode] = useState(params.mode ? String(params.mode) : 'cash');
   const [category, setCategory] = useState(params.category ? String(params.category) : null);
   const [party, setParty] = useState(params.partyId
@@ -105,6 +110,7 @@ export default function BookEntry() {
       if (!e) return;
       setExisting(e);
       setKind(e.kind);
+      setAmountOnly(GOODS.includes(e.kind) && !e.items?.length);
       setAmount(String(toMajor(e.amount)));
       setMode(e.mode ?? 'cash');
       setCategory(e.category);
@@ -144,20 +150,24 @@ export default function BookEntry() {
   }, [navigation, existing, kind, supplier, simple, t]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const goods = GOODS.includes(kind);
+  // Lines of goods: bills, purchases, returns, and a fertilizer shop's opening stock (which moves no money).
+  const listed = goods || kind === 'openingStock';
   const modes = goods ? ['cash', 'upi', 'credit'] : ['cash', 'upi'];
   const hasMode = goods || kind === 'expense' || kind === 'collection';
   const needsParty = kind === 'collection' || kind === 'due' || (goods && mode === 'credit');
   // An expense can name the supplier it paid; every other entry with a party names a customer.
   const showParty = needsParty || goods || kind === 'expense';
   const pickType = ['expense', 'purchase', 'purchaseReturn'].includes(kind) || (kind === 'due' && supplier) ? 'supplier' : 'customer';
-  const itemized = goods && items.length > 0;
-  const discountPaise = itemized && discount.trim() ? rupeesText('Discount').safeParse(discount) : null;
+  const productEntry = listed && !simple && !(goods && amountOnly);
+  const itemized = productEntry && items.length > 0;
+  const discountPaise = itemized && goods && discount.trim() ? rupeesText('Discount').safeParse(discount) : null;
   const billTotal = itemsTotal(items) - (discountPaise?.success ? discountPaise.data : 0);
   const splitPay = !existing && !simple && kind === 'sale' && mode === 'credit';
   // Switching kind keeps what still makes sense: no credit outside goods, and a customer is
   // dropped when the new kind deals with a supplier (and the other way round).
   const changeKind = (k) => {
     setKind(k);
+    setAmountOnly(false);
     setErrors({});
     if (!GOODS.includes(k) && mode === 'credit') setMode('cash');
     const wantsSupplier = ['expense', 'purchase', 'purchaseReturn'].includes(k);
@@ -177,6 +187,7 @@ export default function BookEntry() {
   };
 
   const { run: save, pending: saving, error: saveError } = useAction(async () => {
+    if (productEntry && !items.length) { setErrors({ items: t('Add item') }); return; }
     if (discountPaise && !discountPaise.success) { setErrors({ discount: t('Enter an amount, like 250 or 99.50') }); return; }
     const parsed = itemized ? { success: true, data: billTotal } : amountField.safeParse(amount);
     if (!parsed.success) { setErrors({ amount: t('Enter an amount, like 250 or 99.50') }); return; }
@@ -185,16 +196,17 @@ export default function BookEntry() {
       setErrors({ paidNow: t('Paid now must be less than the bill. If it is all paid, choose Cash or UPI.') });
       return;
     }
+    const lines = itemized && agri && agriBook ? fillAgriLines(items, { kind, stock: agriBook.stock, today: agriBook.today, last: agriBook.last }) : items;
     const entry = {
       entryId: existing?.entryId ?? ids.entry,
       kind,
       date,
       amount: parsed.data,
-      ...(itemized ? { items } : {}),
-      ...(itemized && discountPaise?.data ? { discount: discountPaise.data } : {}),
+      ...(itemized ? { items: lines } : {}),
+      ...(itemized && goods && discountPaise?.data ? { discount: discountPaise.data } : {}),
       ...(kind === 'sale' ? { billNo: existing?.billNo ?? await nextBillNumber(db, date) } : {}),
       ...(kind !== 'sale' && goods && supplierBillNo.trim() ? { billNo: supplierBillNo.trim() } : {}),
-      ...(goods && gstRate ? { gstRate } : {}),
+      ...(goods && gstRate && (!agri || existing?.gstRate) ? { gstRate } : {}),
       ...(hasMode ? { mode: modes.includes(mode) ? mode : 'cash' } : {}),
       ...(showParty && party ? { partyId: party.partyId } : {}),
       ...(kind === 'expense' && category ? { category } : {}),
@@ -270,10 +282,10 @@ export default function BookEntry() {
     )}>
       {simple && khataSide ? <KhataStatusBar /> : null}
       <Alert message={saveError || deleteError ? t('Something went wrong. Try again.') : null} />
-      {!existing && !simple && !params.partyType && [...GOODS, 'expense', 'collection'].includes(kind) ? (
+      {!existing && !simple && !params.partyType && [...GOODS, 'expense', 'collection', 'openingStock'].includes(kind) ? (
         <>
           <FilterChips
-            options={KIND_CHOICES.map((o) => ({ ...o, label: t(o.label) }))}
+            options={(agri ? [...KIND_CHOICES, ...AGRI_KIND_CHOICES] : KIND_CHOICES).map((o) => ({ ...o, label: t(o.label) }))}
             value={RETURNS.includes(kind) ? 'return' : kind}
             onChange={(k) => changeKind(k === 'return' ? 'salesReturn' : k)}
             style={styles.kinds}
@@ -284,12 +296,7 @@ export default function BookEntry() {
         </>
       ) : null}
 
-      {itemized ? (
-        <View style={styles.totalBox}>
-          <Caption style={errors.amount ? { color: colors.danger } : null}>{errors.amount ?? t('Bill total (adds up from the items)')}</Caption>
-          <Body style={styles.totalFigure}>{formatMoney(billTotal)}</Body>
-        </View>
-      ) : (
+      {!productEntry ? (
         <Field
           label={t('Amount')}
           value={amount}
@@ -301,14 +308,14 @@ export default function BookEntry() {
           style={styles.amount}
           error={errors.amount}
         />
-      )}
+      ) : null}
 
-      {kind === 'sale' && simple ? (
-        <Button title={t('Add items or GST')} variant="ghost" size="sm" full={false} onPress={() => setSimple(false)}
+      {goods && (amountOnly || simple) ? (
+        <Button title={t('Add items or GST')} variant="ghost" size="sm" full={false} onPress={() => { setSimple(false); setAmountOnly(false); setErrors({}); }}
           icon={<Ionicons name="add-circle-outline" size={16} color={colors.accent700} />} />
       ) : null}
 
-      {goods && !simple ? (
+      {productEntry ? (
         <>
           <Button title={t('Scan')} variant="secondary" style={styles.scan} onPress={() => setScanning(true)}
             icon={<Ionicons name="barcode-outline" size={22} color={colors.ink900} />} />
@@ -319,18 +326,27 @@ export default function BookEntry() {
             onEdit={(i) => setItemIndex(i)}
             onRemove={(i) => setItems((list) => list.filter((_, n) => n !== i))}
           />
-          {itemized ? (
+          {itemized && goods ? (
             <Field label={t('Discount (optional)')} value={discount} onChangeText={(v) => { setDiscount(v); setErrors((e) => ({ ...e, discount: undefined })); }}
               placeholder="0" keyboardType="decimal-pad" prefix="₹" error={errors.discount} />
           ) : null}
-          {/* GST only for a GST-registered shop (a GSTIN in Store settings): an unregistered shop
-              may not charge it. An older entry that already has a rate keeps showing it. */}
-          {shop.gstin || gstRate ? (
-            <>
-              <GroupLabel>{t('GST in the price (optional)')}</GroupLabel>
-              <FilterChips options={GST_CHIPS} value={gstRate} onChange={(r) => setGstRate(r === gstRate ? null : r)} style={styles.chips} />
-            </>
+          {!items.length && goods ? (
+            <Button title={t('Enter amount only')} variant="ghost" size="sm" full={false}
+              onPress={() => { setAmountOnly(true); setErrors({}); }} />
           ) : null}
+          {itemized ? (
+            <View style={styles.totalBox}>
+              <Caption style={errors.amount ? { color: colors.danger } : null}>{errors.amount ?? t('Bill total (adds up from the items)')}</Caption>
+              <Body style={styles.totalFigure}>{formatMoney(billTotal)}</Body>
+            </View>
+          ) : null}
+        </>
+      ) : null}
+
+      {!simple && (shop.gstin || gstRate) && goods && !agri ? (
+        <>
+          <GroupLabel>{t('GST in the price (optional)')}</GroupLabel>
+          <FilterChips options={GST_CHIPS} value={gstRate} onChange={(r) => setGstRate(r === gstRate ? null : r)} style={styles.chips} />
         </>
       ) : null}
 
@@ -392,7 +408,7 @@ export default function BookEntry() {
           onChangeText={setSupplierBillNo} maxLength={20} autoCapitalize="characters" />
       ) : null}
 
-      {!simple && (kind === 'expense' || goods) ? (
+      {!simple && (kind === 'expense' || listed) ? (
         <View style={styles.receipt}>
           <GroupLabel>{t('Receipt photo (kept on this phone)')}</GroupLabel>
           {receipt ? (
@@ -439,6 +455,7 @@ export default function BookEntry() {
         onSave={saveItem}
         onQuickAdd={quickAdd}
         onScan={() => { setItemIndex(null); setScanning(true); }}
+        agri={agri && agriBook ? { kind, stock: agriBook.stock, today: agriBook.today, last: agriBook.last } : undefined}
       />
       <Scanner
         visible={scanning}

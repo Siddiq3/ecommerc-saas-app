@@ -135,6 +135,7 @@ const Navigation = () => {
         <Stack.Screen name="orders/[orderId]" options={{ title: t('Order') }} />
         <Stack.Screen name="products/[productId]" options={{ title: t('Product') }} />
         <Stack.Screen name="products/new" options={{ title: t('New product'), presentation: 'modal' }} />
+        <Stack.Screen name="products/smart-stock" options={{ title: "Smart Stock Entry" }} />
         <Stack.Screen name="products/import" options={{ title: t('Import products') }} />
         <Stack.Screen name="products/scan-card" options={{ title: t('Counter scan card') }} />
         <Stack.Screen name="customers/[customerId]" options={{ title: t('Customer') }} />
@@ -150,6 +151,7 @@ const Navigation = () => {
         <Stack.Screen name="settings/qr-poster" options={{ title: t('Shop QR poster') }} />
         <Stack.Screen name="settings/delivery" options={{ title: t('Delivery') }} />
         <Stack.Screen name="settings/restaurant" options={{ title: t('Restaurant') }} />
+        <Stack.Screen name="settings/licences" options={{ title: t('Shop licences & GST') }} />
         <Stack.Screen name="settings/policies/index" options={{ title: t('Policies') }} />
         <Stack.Screen name="settings/policies/[type]" options={{ title: t('Policy') }} />
         <Stack.Screen name="settings/profile" options={{ title: t('Profile') }} />
@@ -163,6 +165,7 @@ const Navigation = () => {
         <Stack.Screen name="book/entry" options={{ title: t('New bill'), presentation: 'modal' }} />
         <Stack.Screen name="khata/index" options={{ title: t('Khata') }} />
         <Stack.Screen name="book/report" options={{ title: t('Reports') }} />
+        <Stack.Screen name="book/accounts" options={{ title: t('GST & accounts') }} />
         <Stack.Screen name="book/search" options={{ title: t('Search') }} />
         <Stack.Screen name="book/detail" options={{ title: t('Entry details') }} />
         <Stack.Screen name="book/saved" options={{ title: t('Transaction saved'), presentation: 'modal' }} />

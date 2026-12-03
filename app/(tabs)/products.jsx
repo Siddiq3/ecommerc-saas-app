@@ -52,7 +52,7 @@ export default function Products() {
   const [toggling, setToggling] = useState(null);
   const t = useT();
   // No website: "Hidden" (from the store) means nothing, so it is not offered as a filter or shown on rows.
-  const { books } = usePlan();
+  const { books, status } = usePlan();
 
   const [filter, setFilter] = useState(String(params.stock ?? 'all'));
   const [search, setSearch] = useState('');
@@ -139,6 +139,9 @@ export default function Products() {
           </Touchable>
         </Row>
       </Row>
+      {business?.role === 'owner' && status?.features?.smartStock ? (
+        <Button title="Scan supplier bill" variant="secondary" onPress={() => router.push('/products/smart-stock')} />
+      ) : null}
       <SearchBar value={search} onChange={setSearch} error={searchError} placeholder={msg('Search products')} />
       <FilterChips options={books ? FILTERS.filter((f) => f.value !== 'hidden') : FILTERS} value={filter} onChange={setFilter} />
     </View>

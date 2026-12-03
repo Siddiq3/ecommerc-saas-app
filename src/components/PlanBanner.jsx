@@ -12,19 +12,22 @@ import { colors, radius, space } from '../theme.js';
  * purchase link here, and there must not be one.
  */
 export const PlanBanner = () => {
-  const { status, planStatus, books } = usePlan();
+  const { status, planStatus, free, agri } = usePlan();
 
   // Khata only is free: no trial or plan to talk about.
-  if (!status || books || planStatus === 'subscribed') return null;
+  if (!status || free || planStatus === 'subscribed') return null;
+  const open = agri ? 'Billing works while your trial lasts.' : 'Your store is open while your trial lasts.';
 
-  const days = status.trialDaysRemaining ?? 0;
+  const days = agri && status.trialEndsAt
+    ? Math.max(0, Math.ceil((Date.parse(status.trialEndsAt) - Date.now()) / 86_400_000))
+    : status.trialDaysRemaining ?? 0;
   const accessDays = status.accessDaysRemaining ?? 0;
 
   const content = {
     trial_active:
       days <= 1
-        ? { tone: 'warn', icon: 'time-outline', title: 'Your free trial ends today', body: 'Your store stays open until the trial ends.' }
-        : { tone: 'info', icon: 'sparkles-outline', title: `${days} days left in your free trial`, body: 'Your store is open while your trial lasts.' },
+        ? { tone: 'warn', icon: 'time-outline', title: 'Your free trial ends today', body: agri ? 'Billing works until the trial ends.' : 'Your store stays open until the trial ends.' }
+        : { tone: 'info', icon: 'sparkles-outline', title: `${days} days left in your free trial`, body: open },
     trial_expired: {
       tone: 'stop',
       icon: 'lock-closed-outline',

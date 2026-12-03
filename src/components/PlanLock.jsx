@@ -40,8 +40,8 @@ const COPY = {
 export const PlanLock = () => {
   const router = useRouter();
   const pathname = usePathname();
-  const { status: authStatus, user, signOut } = useAuth();
-  const { entitled, status, needsOnboarding, refresh, books, setUsage } = usePlan();
+  const { status: authStatus, user, businessId, signOut } = useAuth();
+  const { entitled, status, needsOnboarding, refresh, free, agri, setUsage } = usePlan();
   const insets = useSafeAreaInsets();
   const t = useT();
   const { run: check, pending: checking, error } = useAction(() => refresh({ silent: true }));
@@ -50,10 +50,10 @@ export const PlanLock = () => {
 
   // `entitled` is null until the first status load, so a slow network never flashes the lock.
   const locked = authStatus === 'authenticated'
-    && Boolean(user?.businesses?.length)
+    && Boolean(user?.businesses?.length || (agri && businessId))
     && !needsOnboarding
     && entitled === false
-    && !books
+    && !free
     && pathname !== DELETE_ACCOUNT_ROUTE
     && !canManageInstagramPath(pathname);
   const copy = status?.hasSubscription ? COPY.subscription : COPY.trial;
@@ -73,7 +73,9 @@ export const PlanLock = () => {
             <Row gap={space.sm} align="flex-start" style={styles.info}>
               <Ionicons name="information-circle" size={20} color={colors.accent700} />
               <Body style={{ flex: 1, color: colors.accent900 }}>
-                {t('Your store is closed to customers. Your products, orders and settings are kept.')}
+                {agri
+                  ? t('Your bills, stock, khata and reports are kept. New bills can be added again once you have a plan.')
+                  : t('Your store is closed to customers. Your products, orders and settings are kept.')}
               </Body>
             </Row>
 
@@ -87,7 +89,9 @@ export const PlanLock = () => {
 
           <View style={styles.footer}>
             <Alert message={(error ?? switchError)?.message} />
-            <Body style={styles.center}>{t('Don’t need the website? Keep using bills, khata and expenses for free.')}</Body>
+            <Body style={styles.center}>{agri
+              ? t('Only need simple bills? Keep using bills, khata and expenses for free, without batches and GST reports.')
+              : t('Don’t need the website? Keep using bills, khata and expenses for free.')}</Body>
             <Button
               title={t('Continue free with khata only')}
               loading={switching}

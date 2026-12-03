@@ -2,7 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { AppState } from 'react-native';
 import { isEntitled } from '@storeflick/shared';
 import { businesses, subscription } from '../api/endpoints.js';
-import { readUsage, saveUsage } from '../api/storage.js';
+import { readShopPlan, saveShopPlan } from '../api/storage.js';
 import { useAuth } from './auth.jsx';
 
 /**
@@ -30,24 +30,41 @@ const POLL_INTERVAL_MS = 5 * 60 * 1000;
 
 export const PlanProvider = ({ children }) => {
   const { isAuthenticated, businessId } = useAuth();
-  const [status, setStatus] = useState(null);
+  const [serverStatus, setStatus] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
 
-  // Last known use of this shop, from the phone: right from the first frame, and offline.
-  const [savedUsage, setSavedUsage] = useState(null);
+  const [cached, setCached] = useState(null);
+  const [cacheReadyFor, setCacheReadyFor] = useState(undefined);
+  const [now, setNow] = useState(Date.now);
   useEffect(() => {
     let live = true;
-    setSavedUsage(null);
-    readUsage(businessId).then((u) => { if (live) setSavedUsage(u); });
+    readShopPlan(businessId).then((value) => {
+      if (live) { setCached(value); setCacheReadyFor(businessId); }
+    });
     return () => { live = false; };
   }, [businessId]);
+
+  const current = serverStatus && serverStatus.businessId === businessId ? serverStatus : null;
+  const saved = cached && cached.businessId === businessId ? cached : null;
+  const status = current ?? (saved?.plan_status ? saved : null);
+  const usage = current?.usage ?? saved?.usage;
+  const deadline = usage === 'agri'
+    ? Date.parse(status?.offlineAccessEndsAt ?? (status?.plan_status === 'trial_active' ? status.trialEndsAt : ''))
+    : NaN;
   useEffect(() => {
-    if (status?.usage && status.businessId === businessId) saveUsage(businessId, status.usage);
-  }, [status?.usage, status?.businessId, businessId]);
+    if (!Number.isFinite(deadline) || deadline <= now) return;
+    const timer = setTimeout(() => setNow(Date.now()), Math.min(Math.max(1, deadline - Date.now()), 2_147_000_000));
+    return () => clearTimeout(timer);
+  }, [deadline, now]);
+
+  useEffect(() => {
+    if (current?.usage) saveShopPlan(current);
+  }, [current]);
 
   const mounted = useRef(true);
   const lastFetch = useRef(0);
+  const requestVersion = useRef(0);
 
   useEffect(() => {
     mounted.current = true;
@@ -59,12 +76,13 @@ export const PlanProvider = ({ children }) => {
   const refresh = useCallback(
     async ({ silent = true } = {}) => {
       if (!isAuthenticated) return null;
+      const version = ++requestVersion.current;
       if (!silent) setLoading(true);
 
       try {
         const next = await subscription.status();
         lastFetch.current = Date.now();
-        if (mounted.current) {
+        if (mounted.current && version === requestVersion.current) {
           setStatus(next);
           setError(null);
         }
@@ -72,10 +90,10 @@ export const PlanProvider = ({ children }) => {
       } catch (err) {
         // A failed status check must never lock a paying merchant out of their store, so
         // the last known status stands and the error is only surfaced if we have nothing.
-        if (mounted.current) setError(err);
+        if (mounted.current && version === requestVersion.current) setError(err);
         return null;
       } finally {
-        if (mounted.current) setLoading(false);
+        if (mounted.current && version === requestVersion.current) setLoading(false);
       }
     },
     [isAuthenticated],
@@ -84,17 +102,19 @@ export const PlanProvider = ({ children }) => {
   /* Initial load and reset on sign-out. */
   useEffect(() => {
     if (!isAuthenticated) {
+      requestVersion.current++;
       setStatus(null);
       setLoading(false);
       return;
     }
     refresh({ silent: false });
-  }, [isAuthenticated, refresh]);
+  }, [businessId, isAuthenticated, refresh]);
 
   /* Re-check when the app comes back to the foreground. */
   useEffect(() => {
     const sub = AppState.addEventListener('change', (next) => {
       if (next !== 'active' || !isAuthenticated) return;
+      setNow(Date.now());
       // Cheap guard against the rapid background/foreground churn of a permission dialog.
       if (Date.now() - lastFetch.current > 10_000) refresh();
     });
@@ -111,27 +131,34 @@ export const PlanProvider = ({ children }) => {
   /** Turns the online store off ('books') or on ('store'); the answer is the new status, shown at once. */
   const setUsage = useCallback(async (usage) => {
     const next = await businesses.setUsage(businessId, usage);
-    if (mounted.current) setStatus((prev) => ({ ...prev, ...next }));
+    ++requestVersion.current;
+    if (mounted.current) setStatus(next);
     refresh();
     return next;
   }, [businessId, refresh]);
 
   const value = useMemo(() => {
-    const planStatus = status?.plan_status ?? null;
+    const expired = Number.isFinite(deadline) && deadline <= Math.max(now, Date.now());
+    const planStatus = expired ? 'trial_expired' : status?.plan_status ?? null;
     return {
       status,
       planStatus,
+      modePending: !usage && (loading || cacheReadyFor !== businessId),
       loading,
       error: status ? null : error,
       /** Null until the first successful load, so screens can hold rather than flash the lock. */
       entitled: planStatus === null ? null : isEntitled(planStatus),
       needsOnboarding: Boolean(status?.needsOnboarding),
-      /** Khata only: bills, khata and expenses, free and never locked; the online store is off. */
-      books: (status?.usage ?? savedUsage) === 'books',
+      /** No online store: khata only ('books') or a fertilizer shop ('agri'). Hides orders, the storefront and Instagram. */
+      books: ['books', 'agri'].includes(usage),
+      /** Khata only: bills, khata and expenses, free and never locked. */
+      free: usage === 'books',
+      /** A fertilizer, seed and pesticide shop: GST billing with batches, licences and reports; a trial, then a plan. */
+      agri: usage === 'agri',
       refresh,
       setUsage,
     };
-  }, [status, loading, error, refresh, setUsage, savedUsage]);
+  }, [status, deadline, now, loading, error, refresh, setUsage, usage, cacheReadyFor, businessId]);
 
   return <PlanContext.Provider value={value}>{children}</PlanContext.Provider>;
 };

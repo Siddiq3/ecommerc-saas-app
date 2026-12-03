@@ -128,6 +128,18 @@ export const policies = {
 
 /* ───────────── Catalogue ───────────── */
 
+const purchasesPath = (b) => scope(b) + '/purchases';
+export const purchases = {
+  upload: (b, input) => api.post(purchasesPath(b) + '/upload', input),
+  get: (b, id) => api.get(purchasesPath(b) + '/' + id),
+  original: (b, id) => api.get(purchasesPath(b) + '/' + id + '/original'),
+  history: (b, cursor) => api.get(purchasesPath(b) + '/history' + qs({cursor})),
+  search: (b, q) => api.get(purchasesPath(b) + '/catalogue' + qs({q})),
+  process: (b, id, method) => api.post(purchasesPath(b) + '/' + id + '/process', {method}),
+  edit: (b, id, input) => api.patch(purchasesPath(b) + '/' + id, input),
+  confirm: (b, id, version, itemId) => api.post(purchasesPath(b) + '/' + id + (itemId ? '/items/' + itemId + '/confirm' : '/confirm-all'), {version,requestId:idempotencyKey()}),
+};
+
 export const products = {
   list: (businessId, params) => api.get(`${scope(businessId)}/products${qs(params)}`),
   get: (businessId, productId) => api.get(`${scope(businessId)}/products/${productId}`),

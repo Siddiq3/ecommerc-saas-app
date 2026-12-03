@@ -175,3 +175,10 @@ export const searchEntries = async (db, query) => {
     [like, like, like, like, like, rupees],
   ).then((rows) => rows.map(decodeRow));
 };
+
+/** Every live entry and party, for a fertilizer shop's stock, GST and accounts (src/lib/agri.js works them out). */
+export const readWholeBook = async (db) => {
+  const entries = (await db.getAllAsync('SELECT * FROM entries WHERE deleted = 0 ORDER BY date, entryId')).map(decodeRow);
+  const parties = await db.getAllAsync('SELECT * FROM parties WHERE deleted = 0');
+  return { entries, parties: new Map(parties.map((p) => [p.partyId, p])) };
+};

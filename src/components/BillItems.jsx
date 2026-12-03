@@ -14,6 +14,8 @@ import { useProductSearch } from '../lib/useProductSearch.js';
 import { products } from '../api/endpoints.js';
 import { findByCode, lineFor, lookupCode, suggest } from '../lib/productCache.js';
 import { useBook } from '../state/book.jsx';
+import { AgriItemFields } from './agri.jsx';
+import { monthText, parseMonth } from '../lib/agri.js';
 
 /** "M / Red" from a variant's attributes ({ Size: 'M', Colour: 'Red' }). */
 const variantLabel = (v) => Object.values(v.attributes ?? {}).join(' / ') || v.sku || '—';
@@ -94,7 +96,16 @@ export const ItemList = ({ items, onEdit, onRemove, onAdd, error }) => {
  * Adds or changes one line. The item can be picked from the store's products (needs the
  * internet) or typed in, which always works: a counter bill must never wait on a network.
  */
-export const ItemSheet = ({ visible, item, onClose, onSave, onQuickAdd, onScan }) => {
+/** A fertilizer shop's extra line fields as typed (months as MM/YYYY), from a saved line or empty. */
+const agriText = (item) => ({
+  hsn: item?.hsn ?? '', gstRate: item?.gstRate ?? null, batch: item?.batch ?? '', mfg: monthText(item?.mfg), expiry: monthText(item?.expiry),
+});
+
+/**
+ * `agri`, for a fertilizer shop: { kind, stock, today, last } — the entry's kind, stock by batch, today, and a
+ * function giving a product's last HSN and slab. The line then also takes HSN, GST slab and batch.
+ */
+export const ItemSheet = ({ visible, item, onClose, onSave, onQuickAdd, onScan, agri }) => {
   const t = useT();
   const router = useRouter();
   const { businessId } = useAuth();
@@ -110,6 +121,7 @@ export const ItemSheet = ({ visible, item, onClose, onSave, onQuickAdd, onScan }
   const [variantId, setVariantId] = useState(null);
   const [baseName, setBaseName] = useState('');
   const [errors, setErrors] = useState({});
+  const [extra, setExtra] = useState(agriText(null));
   const search = useProductSearch(businessId, visible && source === 'products');
 
   // Billing by item code: each code typed (or sent by a USB/Bluetooth scanner, which types and presses Enter) puts
@@ -173,6 +185,7 @@ export const ItemSheet = ({ visible, item, onClose, onSave, onQuickAdd, onScan }
     setProductId(item?.productId ?? null);
     setVariantId(item?.variantId ?? null);
     setVariants(null);
+    setExtra(agriText(item));
     setCode('');
     setHints([]);
     setCodeNote(null);
@@ -185,6 +198,7 @@ export const ItemSheet = ({ visible, item, onClose, onSave, onQuickAdd, onScan }
     setProductId(product.productId);
     setVariantId(null);
     setVariants(product.hasVariants ? [] : null);
+    if (agri) setExtra((x) => ({ ...x, ...agriText(agri.last({ productId: product.productId, name: product.name })), batch: '', mfg: '', expiry: '' }));
     setErrors({});
     setSource('type');
     if (product.hasVariants) {
@@ -210,8 +224,19 @@ export const ItemSheet = ({ visible, item, onClose, onSave, onQuickAdd, onScan }
     if (!parsedQty || parsedQty > BOOK_QTY_MAX) next.qty = t('Enter a quantity, like 1 or 2.5');
     if (!parsedPrice.success) next.price = t('Enter a price, like 250 or 99.50');
     if (variants?.length && !variantId) next.variant = t('Choose the size or colour');
+    const mfg = agri ? parseMonth(extra.mfg) : undefined;
+    const expiry = agri ? parseMonth(extra.expiry) : undefined;
+    if (mfg === null) next.mfg = t('Type the month as MM/YYYY');
+    if (expiry === null) next.expiry = t('Type the month as MM/YYYY');
     if (Object.keys(next).length) { setErrors(next); return; }
-    const line = { name, qty: parsedQty, unit, price: parsedPrice.data, ...(productId ? { productId } : {}), ...(productId && variantId ? { variantId } : {}) };
+    const line = {
+      name, qty: parsedQty, unit, price: parsedPrice.data, ...(productId ? { productId } : {}), ...(productId && variantId ? { variantId } : {}),
+      ...(agri && extra.hsn.trim() ? { hsn: extra.hsn.trim() } : {}),
+      ...(agri && extra.gstRate !== null ? { gstRate: extra.gstRate } : {}),
+      ...(agri && extra.batch.trim() ? { batch: extra.batch.trim() } : {}),
+      ...(mfg ? { mfg } : {}),
+      ...(expiry ? { expiry } : {}),
+    };
     const result = bookItemSchema.safeParse(line);
     if (!result.success) {
       const issues = Object.fromEntries(result.error.issues.map((i) => [i.path[0], i.message]));
@@ -219,6 +244,9 @@ export const ItemSheet = ({ visible, item, onClose, onSave, onQuickAdd, onScan }
         ...(issues.name ? { name: t('Enter the item name') } : {}),
         ...(issues.qty ? { qty: t('Enter a quantity, like 1 or 2.5') } : {}),
         ...(issues.price ? { price: t('Enter a price, like 250 or 99.50') } : {}),
+        ...(issues.hsn ? { hsn: t('HSN code is 4, 6 or 8 digits') } : {}),
+        ...(issues.batch ? { batch: t('Enter the batch number for these dates') } : {}),
+        ...(issues.expiry ? { expiry: t('Expiry must be after manufacture') } : {}),
       });
       return;
     }
@@ -343,6 +371,11 @@ export const ItemSheet = ({ visible, item, onClose, onSave, onQuickAdd, onScan }
           </Row>
           <Caption style={styles.label}>{t('Unit')}</Caption>
           <FilterChips options={BOOK_UNITS.map((u) => ({ value: u, label: UNIT_LABELS[u] }))} value={unit} onChange={setUnit} style={styles.units} />
+          {agri ? (
+            <AgriItemFields kind={agri.kind} value={extra} onChange={(v) => { setExtra(v); setErrors((e) => ({ ...e, hsn: undefined, batch: undefined, mfg: undefined, expiry: undefined })); }}
+              errors={errors} stock={agri.stock} today={agri.today} qty={parsedQty}
+              item={{ name, ...(productId ? { productId } : {}), ...(variantId ? { variantId } : {}) }} />
+          ) : null}
           <Row style={styles.total}>
             <Body>{t('Item total')}</Body>
             <Body strong style={type.money}>{preview == null ? '—' : formatMoney(preview)}</Body>

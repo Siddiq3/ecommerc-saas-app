@@ -18,6 +18,7 @@ import { usePlan } from '../../src/state/plan.jsx';
 import { useT } from '../../src/state/locale.jsx';
 import { msg } from '../../src/lib/i18n.js';
 import { BookCard } from '../../src/components/book.jsx';
+import { ExpiryAlertCard, useAgriBook } from '../../src/components/agri.jsx';
 import { useAction, useAsync, useRefreshOnFocus } from '../../src/lib/useAsync.js';
 import { pickAndSaveLogo } from '../../src/lib/upload.js';
 import {
@@ -64,6 +65,14 @@ const BOOK_TILES = [
   { label: msg('Reports'), icon: 'bar-chart-outline', href: '/book/report' },
 ];
 
+/** A fertilizer shop's shortcuts: buying in, stock by batch, and the GST and accounts reports. */
+const AGRI_TILES = [
+  { label: msg('Purchase'), icon: 'cart-outline', href: { pathname: '/book/entry', params: { kind: 'purchase' } } },
+  { label: msg('Stock'), icon: 'cube-outline', href: { pathname: '/book/accounts', params: { tab: 'stock' } } },
+  { label: msg('GST & accounts'), icon: 'calculator-outline', href: '/book/accounts' },
+  { label: msg('Day book'), icon: 'book-outline', href: '/book' },
+];
+
 /**
  * Home for a khata-only shop: bills, khata and expenses, nothing about an online store but one card that offers it.
  * The card turns the store on in the app only: no plan, price or link (see src/state/plan.jsx).
@@ -75,9 +84,10 @@ function BooksHome() {
   const across = width / fontScale < 300 ? 2 : 4;
   const toast = useToast();
   const { business, user } = useAuth();
-  const { status, setUsage } = usePlan();
+  const { status, setUsage, agri } = usePlan();
   const t = useT();
   const { run: turnOn, pending: turning } = useAction(() => setUsage('store'));
+  const agriBook = useAgriBook(agri);
 
   const offerStore = () => RNAlert.alert(
     t('Start your online store?'),
@@ -97,6 +107,11 @@ function BooksHome() {
         <Display style={styles.storeName} numberOfLines={1}>{business?.name ?? t('Your shop')}</Display>
       </View>
 
+      {agri ? <PlanBanner /> : null}
+      {agriBook ? (
+        <ExpiryAlertCard stock={agriBook.stock} today={agriBook.today} onOpen={() => router.push({ pathname: '/book/accounts', params: { tab: 'stock' } })} />
+      ) : null}
+
       <BookCard
         onOpen={() => router.push('/book')}
         onBill={() => router.push({ pathname: '/book/entry', params: { kind: 'sale' } })}
@@ -105,7 +120,7 @@ function BooksHome() {
       />
 
       <View style={styles.grid}>
-        {BOOK_TILES.map((item) => (
+        {(agri ? AGRI_TILES : BOOK_TILES).map((item) => (
           <Touchable key={item.label} onPress={() => router.push(item.href)} accessibilityLabel={t(item.label)}
             style={[styles.gridTile, across === 2 && styles.gridTileWide]}>
             <View style={styles.gridIcon}><Ionicons name={item.icon} size={22} color={colors.accent700} /></View>
@@ -114,7 +129,7 @@ function BooksHome() {
         ))}
       </View>
 
-      <Card style={[styles.emptyOrders, { marginTop: space.lg }]}>
+      {agri ? null : <Card style={[styles.emptyOrders, { marginTop: space.lg }]}>
         <View style={styles.emptyIcon}><Ionicons name="storefront-outline" size={22} color={colors.accent700} /></View>
         <View style={{ flex: 1 }}>
           <Body strong>{t('Sell online too')}</Body>
@@ -123,7 +138,7 @@ function BooksHome() {
         <Touchable onPress={offerStore} disabled={turning} accessibilityLabel={t('Start online store')} style={styles.viewButton}>
           <Body strong style={styles.viewText}>{turning ? '…' : t('Start')}</Body>
         </Touchable>
-      </Card>
+      </Card>}
     </Screen>
   );
 }

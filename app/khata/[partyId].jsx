@@ -22,11 +22,18 @@ import { readParty } from '../../src/lib/bookQueries.js';
 import { khataHtml } from '../../src/lib/bookPrint.js';
 import { formatDate, formatMoney } from '../../src/lib/format.js';
 import { useAuth } from '../../src/state/auth.jsx';
-import { newShareToken, useBook, useBookQuery } from '../../src/state/book.jsx';
+import { newBookId, newShareToken, useBook, useBookQuery } from '../../src/state/book.jsx';
+import { usePlan } from '../../src/state/plan.jsx';
+import { FilterChips } from '../../src/components/Filters.jsx';
+import { cropDueDates, interestDue, interestNote } from '../../src/lib/agri.js';
 import { useT } from '../../src/state/locale.jsx';
 import { useAction } from '../../src/lib/useAsync.js';
 import { colors, fonts, radius, shadow, space, tones, type } from '../../src/theme.js';
 
+import { msg } from '../../src/lib/i18n.js';
+
+/** The two crop seasons a farmer's credit is usually settled after. */
+const SEASONS = { kharif: msg('Kharif'), rabi: msg('Rabi') };
 const toDate = (day) => { const [y, m, d] = day.split('-').map(Number); return new Date(y, m - 1, d); };
 
 /**
@@ -40,11 +47,16 @@ export default function KhataParty() {
   const { partyId } = useLocalSearchParams();
   const { business } = useAuth();
   const shop = useShop();
-  const { saveParty } = useBook();
+  const { saveParty, saveEntry } = useBook();
+  const { agri } = usePlan();
   const party = useBookQuery((db) => readParty(db, String(partyId)), [partyId]);
   const [editing, setEditing] = useState(false);
   const [name, setName] = useState('');
   const [mobile, setMobile] = useState('');
+  // A fertilizer shop's farmer details: village and GSTIN on bills, interest a month on what they owe.
+  const [village, setVillage] = useState('');
+  const [gstin, setGstin] = useState('');
+  const [interest, setInterest] = useState('');
   const [errors, setErrors] = useState({});
   const [sharing, setSharing] = useState(false);
   const [pickingDate, setPickingDate] = useState(false);
@@ -54,7 +66,10 @@ export default function KhataParty() {
   useKhataBar(navigation, {
     headerTitle: () => (party ? (
       <Touchable
-        onPress={() => { setName(party.name); setMobile(party.mobile ?? ''); setErrors({}); setEditing(true); }}
+        onPress={() => {
+          setName(party.name); setMobile(party.mobile ?? ''); setVillage(party.village ?? ''); setGstin(party.gstin ?? '');
+          setInterest(party.interestRate ? String(party.interestRate) : ''); setErrors({}); setEditing(true);
+        }}
         style={styles.barTitle}
         accessibilityRole="button"
         accessibilityLabel={`${party.name}, ${t('View settings')}`}
@@ -75,7 +90,12 @@ export default function KhataParty() {
   }, [party?.name, party?.mobile, t]);
 
   const { run: saveEdit, pending: saving, error: saveError } = useAction(async () => {
-    const result = bookPartySchema.safeParse(partyRecord(party, { name, mobile: mobile.trim() || undefined }));
+    const rate = interest.trim() ? Number(interest.trim()) : undefined;
+    if (rate !== undefined && !Number.isFinite(rate)) { setErrors({ interestRate: t('Enter interest like 1 or 1.5') }); return; }
+    const result = bookPartySchema.safeParse(partyRecord(party, {
+      name, mobile: mobile.trim() || undefined,
+      ...(agri ? { village: village.trim() || undefined, gstin: gstin.trim() || undefined, interestRate: rate } : {}),
+    }));
     if (!result.success) { setErrors(Object.fromEntries(result.error.issues.map((i) => [i.path[0], i.message]))); return; }
     await saveParty(result.data);
     setEditing(false);
@@ -156,6 +176,23 @@ export default function KhataParty() {
   );
 
   const overdue = party.dueDate && party.balance > 0 && party.dueDate < dayKey();
+  const today = dayKey();
+  // Interest on a farmer's dues, from the due date (none before harvest), never on interest already added.
+  const owedInterest = agri && !supplier && party.interestRate ? interestDue(party.entries, party.interestRate, today, { dueDate: party.dueDate }) : null;
+  const addInterest = () => RNAlert.alert(
+    t('Add interest to the khata?'),
+    t('{amount} at {rate}% a month is added to what {name} owes.', { amount: formatMoney(owedInterest.amount), rate: party.interestRate, name: party.name }),
+    [
+      { text: t('Cancel'), style: 'cancel' },
+      {
+        text: t('Add'),
+        onPress: () => saveEntry({
+          entryId: newBookId(), kind: 'due', partyId: party.partyId, date: today, amount: owedInterest.amount,
+          note: interestNote(today), updatedAt: new Date().toISOString(), deleted: false,
+        }).then(() => toast.success(t('Interest added'))).catch(() => toast.error(t('Something went wrong. Try again.'))),
+      },
+    ],
+  );
   // What the balance means for the shop: a customer's balance is money it will get, a supplier's
   // money it will give. Red is "will get", green "will give", as on the khata list.
   const getsBack = supplier ? party.balance < 0 : party.balance > 0;
@@ -224,6 +261,31 @@ export default function KhataParty() {
             </Touchable>
           ) : null}
         </View>
+
+        {agri && !supplier && party.balance > 0 ? (
+          <View style={styles.agri}>
+            <Caption style={{ color: colors.ink600 }}>{t('Due at harvest')}</Caption>
+            <FilterChips
+              options={cropDueDates(today).map((d) => ({
+                value: d.date,
+                label: `${t(SEASONS[d.season])} · ${formatDate(`${d.date}T00:00:00`, undefined, { day: 'numeric', month: 'short', year: 'numeric' })}`,
+              }))}
+              value={party.dueDate}
+              onChange={(d) => setDueDate(d).catch(() => undefined)}
+            />
+            {owedInterest?.amount ? (
+              <Touchable onPress={addInterest} style={styles.interest} accessibilityRole="button">
+                <View style={{ flex: 1 }}>
+                  <Body strong>{t('Interest due: {amount}', { amount: formatMoney(owedInterest.amount) })}</Body>
+                  <Caption>{t('{rate}% a month since {date}', {
+                    rate: party.interestRate, date: formatDate(`${owedInterest.from}T00:00:00`, undefined, { day: 'numeric', month: 'short' }),
+                  })}</Caption>
+                </View>
+                <Body strong style={{ color: colors.accent700 }}>{t('Add')}</Body>
+              </Touchable>
+            ) : null}
+          </View>
+        ) : null}
 
         {party.entries.length ? (
           <>
@@ -296,6 +358,18 @@ export default function KhataParty() {
         <Alert message={saveError ? t('Something went wrong. Try again.') : null} />
         <Field label={t('Name')} value={name} onChangeText={setName} error={errors.name} maxLength={80} />
         <Field label={t('Mobile number (optional)')} value={mobile} onChangeText={setMobile} keyboardType="phone-pad" prefix="+91" maxLength={14} error={errors.mobile} />
+        {agri ? (
+          <>
+            <Field label={t('Village (optional)')} value={village} onChangeText={setVillage} maxLength={60} error={errors.village} />
+            <Field label={t('GSTIN (optional)')} value={gstin} onChangeText={(v) => setGstin(v.toUpperCase())} maxLength={15} autoCapitalize="characters"
+              autoCorrect={false} error={errors.gstin ? t('Enter a valid 15-character GSTIN') : undefined} latin voice={false} />
+            {supplier ? null : (
+              <Field label={t('Interest, % a month (optional)')} value={interest} onChangeText={setInterest} keyboardType="decimal-pad" maxLength={4}
+                hint={t('Charged only after the due date. Leave empty for no interest.')}
+                error={errors.interestRate ? t('Interest is 0.01% to 5% a month') : undefined} />
+            )}
+          </>
+        ) : null}
         <Button title={t('Save')} loading={saving} onPress={() => saveEdit().catch(() => undefined)} />
         {party.dueDate ? <Button title={t('Clear due date')} variant="ghost" disabled={saving} onPress={() => { setDueDate(null); setEditing(false); }} /> : null}
         {party.shareToken ? <Button title={t('Turn off ledger link')} variant="ghost" disabled={saving} onPress={turnOffLink} /> : null}
@@ -334,6 +408,11 @@ const BalanceChip = ({ amount, tone }) => {
 
 const styles = StyleSheet.create({
   flex: { flex: 1, backgroundColor: colors.canvas },
+  agri: { paddingHorizontal: space.lg, paddingTop: space.md, gap: space.sm },
+  interest: {
+    flexDirection: 'row', alignItems: 'center', gap: space.md, padding: space.lg, borderRadius: radius.lg,
+    backgroundColor: colors.warningTint, minHeight: 56,
+  },
   barTitle: { flexDirection: 'row', alignItems: 'center', gap: space.sm, maxWidth: 260, minHeight: 44 },
   barName: { ...type.label, fontFamily: fonts.semibold, fontSize: 16, color: '#ffffff' },
   barSub: { ...type.caption, color: '#ffffff', opacity: 0.85 },

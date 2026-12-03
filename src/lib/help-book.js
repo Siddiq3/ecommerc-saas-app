@@ -27,7 +27,7 @@ export const BOOK_HELP = [
         about: 'A bill records a sale. A quick bill needs only the amount; add items when you want a detailed bill.',
         steps: [
           'Open **Bill book** and tap **Bill**.',
-          'Type the amount.',
+          'Tap **Add items (what was bought)**. Type the item, or pick it **From my products**.',
           'Choose how the customer paid: **Cash**, **UPI** or **Credit**.',
           'Tap **Save**.',
         ],

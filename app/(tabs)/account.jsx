@@ -37,20 +37,35 @@ export default function Account() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { user, business, businessId, signOut, refreshUser } = useAuth();
-  const { status, refresh, books, setUsage } = usePlan();
+  const { status, refresh, books, agri, setUsage } = usePlan();
   const [busy, setBusy] = useState(false);
   const { locale, t } = useLocale();
 
   // Khata only: no store link to show or share.
   const storeUrl = business?.slug && !books ? storeAddress(business.slug) : null;
 
+  const changeMode = async (usage) => {
+    setBusy(true);
+    try {
+      await setUsage(usage);
+    } catch (error) {
+      RNAlert.alert(t('Could not change this'), error?.message ?? '');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const fertilizerOption = !agri && business?.role === 'owner' ? (
+    <Item icon="leaf-outline" label={t('Fertilizer, seeds & pesticides shop')} disabled={busy} onPress={() => RNAlert.alert(
+      t('Fertilizer, seeds & pesticides shop'),
+      t('Your website will be closed. Your bills and stock stay. Existing trial or plan time carries over. Eligible shops get a 3-day trial.'),
+      [{ text: t('Cancel'), style: 'cancel' }, { text: t('Continue'), onPress: () => changeMode('agri') }],
+    )} />
+  ) : null;
+
   /** The online store on or off. Off closes it to customers at once; products, orders and settings are kept. */
   const switchStore = () => {
     const on = books;
-    const run = () => {
-      setBusy(true);
-      setUsage(on ? 'store' : 'books').catch((error) => RNAlert.alert(t('Could not change this'), error?.message ?? '')).finally(() => setBusy(false));
-    };
     RNAlert.alert(
       on ? t('Start your online store?') : t('Turn off your online store?'),
       on
@@ -58,7 +73,7 @@ export default function Account() {
           ? t('You get a 3-day free trial of the website. Your khata stays free.')
           : t('Your free trial has been used, so the website stays locked until you have a plan. You can come back to khata only at any time.'))
         : t('Your website closes to customers right away. Bills, khata and expenses stay free. Your products and orders are kept, so you can turn it back on later.'),
-      [{ text: t('Cancel'), style: 'cancel' }, { text: on ? t('Start') : t('Turn off'), style: on ? 'default' : 'destructive', onPress: run }],
+      [{ text: t('Cancel'), style: 'cancel' }, { text: on ? t('Start') : t('Turn off'), style: on ? 'default' : 'destructive', onPress: () => changeMode(on ? 'store' : 'books') }],
     );
   };
 
@@ -167,11 +182,18 @@ export default function Account() {
       {books ? (
         <Group title={t('Shop')}>
           <Item icon="storefront-outline" label={t('Shop details & payments')} onPress={() => router.push('/settings/store')} />
+          {/* A fertilizer shop's GSTIN and dealer licences print on every bill; the owner's to change (business:write). */}
+          {agri && business?.role === 'owner' ? (
+            <Item icon="ribbon-outline" label={t('Shop licences & GST')} onPress={() => router.push('/settings/licences')} />
+          ) : null}
+          {agri ? <Item icon="calculator-outline" label={t('GST & accounts')} onPress={() => router.push('/book/accounts')} /> : null}
           <Item icon="book-outline" label={t('Bill book')} onPress={() => router.push('/book')} />
           <Item icon="people-outline" label={t('Khata')} onPress={() => router.push('/khata')} />
           <Item icon="calendar-outline" label={t('Staff attendance')} onPress={() => router.push('/staff')} />
           <Item icon="folder-outline" label={t('Categories')} onPress={() => router.push('/categories')} />
-          <Item icon="globe-outline" label={t('Start online store')} disabled={busy} onPress={switchStore} last />
+          {fertilizerOption}
+          {/* A fertilizer shop pays for its billing and has no website to start from here. */}
+          {agri ? null : <Item icon="globe-outline" label={t('Start online store')} disabled={busy} onPress={switchStore} last />}
         </Group>
       ) : (
       <Group title={t('Store')}>
@@ -207,6 +229,7 @@ export default function Account() {
           value={status?.entitlements && !status.entitlements.maxCustomDomains ? <Pill label={t('Not included')} tone="slate" /> : null}
           onPress={() => router.push('/settings/domain')}
         />
+        {fertilizerOption}
         <Item icon="power-outline" label={t('Turn off online store')} disabled={busy} onPress={switchStore} last />
       </Group>
       )}

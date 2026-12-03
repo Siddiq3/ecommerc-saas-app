@@ -71,6 +71,8 @@ export const PRESETS_FOR_SHOP = {
   grocery: ['weight', 'volume', 'pack', 'flavour'],
   food: ['cake', 'portion', 'sml', 'flavour', 'pack', 'weight'],
   restaurant: ['portion', 'pieces', 'sml', 'flavour', 'cake'],
+  // Fertilizer bags by weight, pesticide bottles by volume, seed packets by pack.
+  agri: ['weight', 'volume', 'pack'],
   electronics: ['storage', 'ram', 'colour', 'sml', 'pack'],
   beauty: ['volume', 'weight', 'shade', 'pack', 'colour'],
   home: ['bed', 'set', 'sml', 'colour', 'material', 'volume'],

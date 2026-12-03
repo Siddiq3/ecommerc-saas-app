@@ -9,7 +9,7 @@ import { esc, money, rupeesInWords } from './invoiceHtml.js';
  */
 
 const day = (date) => new Date(`${date}T00:00:00`).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' });
-const page = (body) => `<!doctype html><html><head><meta charset="utf-8"><style>
+export const page = (body) => `<!doctype html><html><head><meta charset="utf-8"><style>
   @page { size: A4; margin: 14mm; }
   body { font-family: -apple-system, Roboto, 'Noto Sans', sans-serif; color: #101014; font-size: 12px; }
   h1 { font-size: 20px; margin: 0; } h2 { font-size: 15px; margin: 18px 0 6px; } .muted { color: #55555f; font-size: 11px; }
@@ -54,7 +54,7 @@ export const upiLink = (upi, amount, note) => {
 };
 
 /** What a goods entry is called on paper, and who is on the other side. */
-const DOC = {
+export const DOC = {
   sale: { title: 'BILL', gstTitle: 'TAX INVOICE', party: 'Bill to', noLabel: 'Bill no', line: 'Sale' },
   purchase: { title: 'PURCHASE', gstTitle: 'PURCHASE', party: 'Supplier', noLabel: "Supplier's bill no", line: 'Goods bought' },
   salesReturn: { title: 'CREDIT NOTE', gstTitle: 'CREDIT NOTE', party: 'Customer', noLabel: 'Ref no', line: 'Goods returned' },

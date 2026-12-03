@@ -124,9 +124,27 @@ export const saveTokens = async (tokens) => {
 
 export const saveBusinessId = async (businessId) => write(BUSINESS, businessId ?? null);
 
-/** The shop's last known use ('store' or 'books'), so a khata-only shop opens as one before (or without) the network. */
-export const readUsage = async (businessId) => (businessId ? read(`sk.usage.${businessId}`).catch(() => null) : null);
-export const saveUsage = async (businessId, usage) => (businessId ? write(`sk.usage.${businessId}`, usage ?? null).catch(() => undefined) : undefined);
+/** Older installations stored only the shop mode in this slot. */
+export const readShopPlan = async (businessId) => {
+  if (!businessId) return null;
+  const value = await read(`sk.usage.${businessId}`);
+  if (['agri', 'books', 'store'].includes(value)) return { usage: value, businessId };
+  try {
+    const cached = JSON.parse(value);
+    return cached?.businessId === businessId ? cached : null;
+  } catch {
+    return null;
+  }
+};
+
+export const saveShopPlan = async (status) => {
+  const { businessId, usage, plan_status, trialEndsAt, offlineAccessEndsAt, hasSubscription } = status;
+  if (!businessId || !usage) return;
+  const value = usage === 'agri'
+    ? JSON.stringify({ businessId, usage, plan_status, trialEndsAt, offlineAccessEndsAt, hasSubscription })
+    : usage;
+  await write(`sk.usage.${businessId}`, value);
+};
 
 export const clearSession = async () =>
   Promise.all([write(ACCESS, null), write(ACCESS_EXPIRY, null), write(REFRESH, null), write(BUSINESS, null)]);

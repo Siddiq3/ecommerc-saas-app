@@ -11,8 +11,9 @@ import { msg } from '../../src/lib/i18n.js';
 import { colors, radius, space } from '../../src/theme.js';
 
 /**
- * Step 2 — what the app is for. The online store (a free trial, then a plan) or bills, khata and expenses only,
- * which are free and never lock. Khata only skips the store link, what-you-sell and design steps.
+ * Step 2 — what the app is for. The online store (a free trial, then a plan), bills, khata and expenses only,
+ * which are free and never lock, or a fertilizer shop's GST billing (a trial, then a plan). The last two skip the
+ * store link, what-you-sell and design steps.
  */
 const CHOICES = [
   {
@@ -27,6 +28,12 @@ const CHOICES = [
     title: msg('Only bills, khata & expenses'),
     text: msg('No website. Bills, customer khata and expenses: free. Add a website later if you want.'),
   },
+  {
+    id: 'agri',
+    icon: 'leaf-outline',
+    title: msg('Fertilizer, seeds & pesticides shop'),
+    text: msg('GST billing like Tally: batch and expiry stock, licences on bills, GST reports, farmer credit. No website. 3-day free trial.'),
+  },
 ];
 
 export default function Usage() {
@@ -35,7 +42,7 @@ export default function Usage() {
   const { draft, update } = useOnboarding();
   const t = useT();
 
-  const next = () => router.push(draft.usage === 'books' ? '/onboarding/details' : '/onboarding/category');
+  const next = () => router.push(['books', 'agri'].includes(draft.usage) ? '/onboarding/details' : '/onboarding/category');
 
   return (
     <StepScreen

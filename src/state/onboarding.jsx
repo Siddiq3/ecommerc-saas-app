@@ -24,7 +24,8 @@ const initial = {
    * would answer "email already registered" to a request that only needed to move forward.
    */
   submittedAccount: null,
-  /** 'store' (website + khata, trial then a plan) or 'books' (bills, khata and expenses only, free). */
+  /** 'store' (website + khata, trial then a plan), 'books' (bills, khata and expenses only, free) or 'agri'
+   *  (a fertilizer shop's GST billing: no website, trial then a plan). */
   usage: null,
   categoryId: null,
   /** Which of STORE_STYLES the storefront is built in. Pre-picked so step 4 opens on a

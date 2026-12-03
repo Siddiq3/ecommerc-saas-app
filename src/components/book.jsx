@@ -12,6 +12,8 @@ import { msg } from '../lib/i18n.js';
 import { formatDate, formatMoney, initials } from '../lib/format.js';
 import { readDay, readPaidWithBill, readParties } from '../lib/bookQueries.js';
 import { billHeader, billHtml, dueOnBill, receiptHtml, upiLink } from '../lib/bookPrint.js';
+import { agriBillHtml } from '../lib/agriPrint.js';
+import { usePlan } from '../state/plan.jsx';
 import { qrSvg } from '../lib/qr.js';
 import { useToast } from './Toast.jsx';
 import * as Print from 'expo-print';
@@ -34,6 +36,7 @@ export const KIND_LABELS = {
   purchase: msg('Purchase'),
   salesReturn: msg('Sales return'),
   purchaseReturn: msg('Return to supplier'),
+  openingStock: msg('Opening stock'),
 };
 export const MODE_LABELS = { cash: msg('Cash'), upi: msg('UPI'), credit: msg('Credit') };
 export const CATEGORY_LABELS = {
@@ -170,7 +173,7 @@ export const useShop = () => {
   return full ?? business ?? {};
 };
 
-const PARTY_FIELDS = ['partyId', 'name', 'mobile', 'partyType', 'dueDate', 'shareToken', 'note'];
+const PARTY_FIELDS = ['partyId', 'name', 'mobile', 'partyType', 'dueDate', 'shareToken', 'village', 'gstin', 'interestRate', 'note'];
 /** The party as the sync wants it, with `changes` applied; a change to undefined clears a field. */
 export const partyRecord = (party, changes = {}) => {
   const next = { ...Object.fromEntries(PARTY_FIELDS.map((k) => [k, party[k] ?? undefined])), ...changes };
@@ -490,6 +493,7 @@ export const useBillPrinting = () => {
   const toast = useToast();
   const shop = useShop();
   const { db } = useBook();
+  const { agri } = usePlan();
   const [busy, setBusy] = useState(null);
 
   const prepare = async (entry) => {
@@ -507,7 +511,12 @@ export const useBillPrinting = () => {
 
   const shareBill = (entry, partyName) => run('share', async () => {
     const { paid, qr } = await prepare(entry);
-    const { uri } = await Print.printToFileAsync({ html: billHtml({ store: shop, entry, partyName, paid, qr }) });
+    // A fertilizer shop's bill carries its licences, the farmer's village and each line's HSN, batch and expiry.
+    const party = agri && entry.partyId ? await db.getFirstAsync('SELECT * FROM parties WHERE partyId = ?', [entry.partyId]) : null;
+    const html = agri
+      ? agriBillHtml({ store: shop, entry, party: party ?? (partyName ? { name: partyName } : null), paid, qr })
+      : billHtml({ store: shop, entry, partyName, paid, qr });
+    const { uri } = await Print.printToFileAsync({ html });
     await Sharing.shareAsync(uri, { mimeType: 'application/pdf', dialogTitle: t('Share bill'), UTI: 'com.adobe.pdf' });
   });
 

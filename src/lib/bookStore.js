@@ -2,7 +2,7 @@ import { dayKey, repeatDays, repeatId } from './book.js';
 
 /** Local SQLite records shared by the book provider and persistence checks. */
 export const ENTRY_COLS = ['entryId', 'kind', 'date', 'amount', 'mode', 'partyId', 'category', 'items', 'billNo', 'discount', 'gstRate', 'label', 'note', 'updatedAt', 'deleted'];
-export const PARTY_COLS = ['partyId', 'name', 'mobile', 'partyType', 'dueDate', 'shareToken', 'note', 'updatedAt', 'deleted'];
+export const PARTY_COLS = ['partyId', 'name', 'mobile', 'partyType', 'dueDate', 'shareToken', 'village', 'gstin', 'interestRate', 'note', 'updatedAt', 'deleted'];
 export const STAFF_COLS = ['staffId', 'name', 'mobile', 'wageType', 'wage', 'note', 'updatedAt', 'deleted'];
 export const ATTENDANCE_COLS = ['attendanceId', 'staffId', 'date', 'status', 'updatedAt', 'deleted'];
 
@@ -26,6 +26,7 @@ export const SCHEMA = `
   CREATE INDEX IF NOT EXISTS entries_party ON entries (partyId);
   CREATE TABLE IF NOT EXISTS parties (
     partyId TEXT PRIMARY KEY NOT NULL, name TEXT NOT NULL, mobile TEXT, partyType TEXT, dueDate TEXT, shareToken TEXT,
+    village TEXT, gstin TEXT, interestRate REAL,
     note TEXT, updatedAt TEXT NOT NULL,
     deleted INTEGER NOT NULL DEFAULT 0, dirty INTEGER NOT NULL DEFAULT 0
   );
@@ -58,7 +59,7 @@ export const SCHEMA = `
 /** Columns added after the first release, by table. */
 const ADDED = {
   entries: [['items', 'TEXT'], ['billNo', 'TEXT'], ['discount', 'INTEGER'], ['gstRate', 'INTEGER'], ['label', 'TEXT']],
-  parties: [['partyType', 'TEXT'], ['dueDate', 'TEXT'], ['shareToken', 'TEXT']],
+  parties: [['partyType', 'TEXT'], ['dueDate', 'TEXT'], ['shareToken', 'TEXT'], ['village', 'TEXT'], ['gstin', 'TEXT'], ['interestRate', 'REAL']],
 };
 
 /**
