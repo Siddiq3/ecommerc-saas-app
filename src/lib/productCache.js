@@ -26,7 +26,7 @@ const sizeRow = (product, v) => ({
   label: sizeLabel(v.attributes),
   sku: v.sku ? normalizeItemCode(v.sku) : null,
   price: v.price || product.price,
-  unit: 'pcs',
+  unit: product.unit || 'pcs',
   stockTracked: product.trackInventory === false ? 0 : 1,
   sortOrder: v.sortOrder ?? 0,
 });
@@ -41,7 +41,7 @@ export const rowsForProduct = (product) => {
   if (product.hasVariants || sizes.length) return sizes.map((v) => sizeRow(product, v));
   return [{
     productId: product.productId, variantId: '', name: product.name, label: '', sku: product.sku ? normalizeItemCode(product.sku) : null,
-    price: product.price, unit: 'pcs', stockTracked: product.trackInventory === false ? 0 : 1, sortOrder: 0,
+    price: product.price, unit: product.unit || 'pcs', stockTracked: product.trackInventory === false ? 0 : 1, sortOrder: 0,
   }];
 };
 

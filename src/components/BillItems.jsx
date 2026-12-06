@@ -37,6 +37,21 @@ export const UNIT_LABELS = {
 };
 
 const priceField = rupeesText('Price');
+
+/**
+ * One-tap quantities for loose goods, the way the counter asks: "half litre oil", "quarter kg", "1.6 metre for a
+ * shirt". The total is quantity × price per unit, so ½ of a ₹300 litre is ₹150.
+ */
+const FRACTIONS = [['0.25', '¼'], ['0.5', '½'], ['0.75', '¾'], ['1', '1'], ['1.5', '1½'], ['2', '2']];
+export const QUICK_QTY = {
+  l: FRACTIONS,
+  kg: FRACTIONS,
+  m: [['0.5', '½'], ['1', '1'], ['1.25', '1¼'], ['1.6', '1.6'], ['2', '2'], ['2.5', '2½']],
+  g: [['100', '100'], ['250', '250'], ['500', '500']],
+  ml: [['100', '100'], ['250', '250'], ['500', '500']],
+};
+/** A part of a litre or kg also in ml or grams: 0.25 litre reads "= 250 ml". */
+const SMALLER = { l: 'ml', kg: 'g' };
 const QTY = /^\d{1,6}(?:\.\d{1,3})?$/;
 
 /** 2.500 → "2.5", 3 → "3": quantities read the way they are spoken at the counter. */
@@ -196,6 +211,7 @@ export const ItemSheet = ({ visible, item, onClose, onSave, onQuickAdd, onScan, 
     setBaseName(product.name ?? '');
     setPrice(product.price ? String(toMajor(product.price)) : '');
     setProductId(product.productId);
+    setUnit(product.unit || 'pcs');
     setVariantId(null);
     setVariants(product.hasVariants ? [] : null);
     if (agri) setExtra((x) => ({ ...x, ...agriText(agri.last({ productId: product.productId, name: product.name })), batch: '', mfg: '', expiry: '' }));
@@ -356,9 +372,10 @@ export const ItemSheet = ({ visible, item, onClose, onSave, onQuickAdd, onScan, 
               maxLength={10}
               containerStyle={{ flex: 1 }}
               error={errors.qty}
+              hint={SMALLER[unit] && parsedQty && parsedQty < 1 ? `= ${formatQty(parsedQty * 1000)} ${t(UNIT_LABELS[SMALLER[unit]])}` : undefined}
             />
             <Field
-              label={t('Price per unit')}
+              label={unit === 'pcs' ? t('Price per unit') : t('Price per {unit}', { unit: t(UNIT_LABELS[unit]) })}
               value={price}
               onChangeText={(v) => { setPrice(v); setErrors((e) => ({ ...e, price: undefined })); }}
               keyboardType="decimal-pad"
@@ -369,6 +386,10 @@ export const ItemSheet = ({ visible, item, onClose, onSave, onQuickAdd, onScan, 
               error={errors.price}
             />
           </Row>
+          {QUICK_QTY[unit] ? (
+            <FilterChips options={QUICK_QTY[unit].map(([value, label]) => ({ value, label }))} value={parsedQty ? formatQty(parsedQty) : null}
+              onChange={(v) => { setQty(v); setErrors((e) => ({ ...e, qty: undefined })); }} style={styles.units} />
+          ) : null}
           <Caption style={styles.label}>{t('Unit')}</Caption>
           <FilterChips options={BOOK_UNITS.map((u) => ({ value: u, label: UNIT_LABELS[u] }))} value={unit} onChange={setUnit} style={styles.units} />
           {agri ? (

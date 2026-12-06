@@ -2,12 +2,13 @@ import { useState } from 'react';
 import { Image, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { formatMoney, isRestaurant, istClock, toMajor } from '@storeflick/shared';
-import { GST_RATES, createCategorySchema, createProductSchema, rupeesText, updateProductSchema, wholeNumberText } from '@storeflick/validation';
+import { BOOK_UNITS, GST_RATES, createCategorySchema, createProductSchema, rupeesText, updateProductSchema, wholeNumberText } from '@storeflick/validation';
 import {
   Alert, Body, Button, Caption, Card, Field, Heading, Row, SelectField, Toggle, Touchable,
 } from './ui.jsx';
 import { Sheet } from './Sheet.jsx';
 import { FilterChips } from './Filters.jsx';
+import { UNIT_LABELS } from './BillItems.jsx';
 import { VoiceButton } from './VoiceButton.jsx';
 import { useToast } from './Toast.jsx';
 import { parseProductSpeech } from '../lib/voice.js';
@@ -139,6 +140,8 @@ export const ProductForm = ({ businessId, initial, categories = [], onSubmit, su
   const { db: bookDb } = useBook() ?? {};
   const [gstRate, setGstRate] = useState(initial?.gstRate ?? null);
   const [hsn, setHsn] = useState(initial?.hsn ?? '');
+  // Per piece, or loose: coconut oil at ₹300 a litre, shirt cloth at ₹150 a metre. The bill then takes ½ litre or 1.6 m.
+  const [unit, setUnit] = useState(initial?.unit ?? 'pcs');
   const [stock, setStock] = useState(String(initial?.stock ?? 0));
   const [lowStockThreshold, setLowStockThreshold] = useState(String(initial?.lowStockThreshold ?? 5));
   // A restaurant cooks to order: dishes carry a food mark and "sold out today" instead of a stock count.
@@ -204,6 +207,7 @@ export const ProductForm = ({ businessId, initial, categories = [], onSubmit, su
     // For GST bills (only used when the store has a GSTIN). Blank HSN clears it on an edit.
     if (gstRate !== null) payload.gstRate = gstRate;
     if (hsn.trim() || initial?.hsn) payload.hsn = hsn.trim();
+    if (!restaurant && (unit !== 'pcs' || initial?.unit)) payload.unit = unit;
     if (mrp.trim()) payload.mrp = parseInto(mrpField, mrp, 'mrp', textErrors);
     if (restaurant) {
       if (!diet) textErrors.diet = t('Choose Veg, Non-veg or Egg');
@@ -395,6 +399,15 @@ export const ProductForm = ({ businessId, initial, categories = [], onSubmit, su
             error={fieldErrors.mrp}
           />)}
         </Row>
+        {restaurant ? null : (
+          <>
+            <Caption style={{ marginTop: space.lg, marginBottom: space.xs }}>{t('Sold by')}</Caption>
+            <FilterChips options={BOOK_UNITS.map((u) => ({ value: u, label: UNIT_LABELS[u] }))} value={unit} onChange={setUnit} />
+            <Caption style={{ marginTop: space.xs, color: colors.ink500 }}>
+              {t('Pieces, or loose by litre, kg or metre. At billing, pick ½ or ¼ and the total is worked out.')}
+            </Caption>
+          </>
+        )}
       </FormSection>
 
       <FormSection
