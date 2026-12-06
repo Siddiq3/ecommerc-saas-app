@@ -92,8 +92,14 @@ export const interestRate = z.number({ invalid_type_error: 'Interest must be a n
 /** Quantities keep at most three decimals (2.5 m, 0.250 kg) and are compared as thousandths. */
 export const qtyMilli = (qty) => Math.round(Number(qty) * 1000);
 
-/** A line's total in paise: quantity × price per unit, rounded to the nearest paisa. */
-export const itemTotal = (item) => Math.round((qtyMilli(item.qty) * item.price) / 1000);
+/** Quantity × price per unit, rounded to the nearest paisa. */
+const qtyTimesPrice = (item) => Math.round((qtyMilli(item.qty) * item.price) / 1000);
+
+/**
+ * A line's total in paise: quantity × price per unit, or the amount the customer asked for when the line was billed
+ * by amount ("₹100 of oil" at ₹300 a litre is 0.333 litre, billed ₹100, not ₹99.90).
+ */
+export const itemTotal = (item) => item.total ?? qtyTimesPrice(item);
 export const itemsTotal = (items = []) => items.reduce((acc, item) => acc + itemTotal(item), 0);
 
 /**
@@ -121,8 +127,13 @@ export const bookItemSchema = z
     batch: batchNumber.optional(),
     mfg: monthOnly.optional(),
     expiry: monthOnly.optional(),
+    // Billed by amount: what the customer asked for. The quantity is that amount ÷ price, to three decimals.
+    total: money.optional(),
   })
   .strict()
+  .refine((i) => i.total === undefined || (i.total > 0 && Math.abs(i.total - qtyTimesPrice(i)) <= Math.ceil(i.price / 1000)), {
+    path: ['total'], message: 'The amount does not match the quantity and price',
+  })
   .refine((i) => !i.variantId || i.productId, { path: ['variantId'], message: 'A variant needs its product' })
   .refine((i) => i.batch || (!i.mfg && !i.expiry), { path: ['batch'], message: 'Dates belong to a batch: enter the batch number' })
   .refine((i) => !i.mfg || !i.expiry || i.mfg <= i.expiry, { path: ['expiry'], message: 'Expiry must be after manufacture' });

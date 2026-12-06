@@ -4,6 +4,7 @@ import {
   businessName, dateOnly, categoryName, cursor, money, objectId, objectKey, optionLabel, optionalProse,
   pageLimit, productName, queryInt, searchQuery, shortText, sku, tag,
 } from './primitives.js';
+import { BOOK_UNITS } from './book.js';
 
 /**
  * Catalogue schemas. Every object is `.strict()`: unknown keys are rejected, not dropped.
@@ -66,6 +67,8 @@ const productFields = {
   featured: z.boolean().default(false),
   isNew: z.boolean().default(false),
   onSale: z.boolean().default(false),
+  /** How the product is billed: per piece, or loose per litre, kg or metre (₹300 a litre, sold as ½ litre). */
+  unit: z.enum(BOOK_UNITS).optional(),
   /** Restaurants: the dish's food mark on the menu. */
   diet: z.enum(DIETS).optional(),
   /** Restaurants: sold out for this date (India time) only, back on the menu the next day. null clears it. */

@@ -37,6 +37,21 @@ export const UNIT_LABELS = {
 };
 
 const priceField = rupeesText('Price');
+
+/**
+ * One-tap quantities for loose goods, the way the counter asks: "half litre oil", "quarter kg", "1.6 metre for a
+ * shirt". The total is quantity × price per unit, so ½ of a ₹300 litre is ₹150.
+ */
+const FRACTIONS = [['0.25', '¼'], ['0.5', '½'], ['0.75', '¾'], ['1', '1'], ['1.5', '1½'], ['2', '2']];
+export const QUICK_QTY = {
+  l: FRACTIONS,
+  kg: FRACTIONS,
+  m: [['0.5', '½'], ['1', '1'], ['1.25', '1¼'], ['1.6', '1.6'], ['2', '2'], ['2.5', '2½']],
+  g: [['100', '100'], ['250', '250'], ['500', '500']],
+  ml: [['100', '100'], ['250', '250'], ['500', '500']],
+};
+/** A part of a litre or kg also in ml or grams: 0.25 litre reads "= 250 ml". */
+const SMALLER = { l: 'ml', kg: 'g' };
 const QTY = /^\d{1,6}(?:\.\d{1,3})?$/;
 
 /** 2.500 → "2.5", 3 → "3": quantities read the way they are spoken at the counter. */
@@ -115,6 +130,8 @@ export const ItemSheet = ({ visible, item, onClose, onSave, onQuickAdd, onScan, 
   const [qty, setQty] = useState('1');
   const [unit, setUnit] = useState('pcs');
   const [price, setPrice] = useState('');
+  // Billed by amount ("₹100 of oil"): the amount is what is charged; the quantity is worked out from it.
+  const [amount, setAmount] = useState('');
   const [productId, setProductId] = useState(null);
   // A product sold in sizes or colours: the bill must say which, so its stock can come off.
   const [variants, setVariants] = useState(null); // null: not a variant product; []: loading
@@ -182,6 +199,7 @@ export const ItemSheet = ({ visible, item, onClose, onSave, onQuickAdd, onScan, 
     setQty(item ? formatQty(item.qty) : '1');
     setUnit(item?.unit ?? 'pcs');
     setPrice(item ? String(toMajor(item.price)) : '');
+    setAmount(item?.total != null ? String(toMajor(item.total)) : '');
     setProductId(item?.productId ?? null);
     setVariantId(item?.variantId ?? null);
     setVariants(null);
@@ -196,6 +214,8 @@ export const ItemSheet = ({ visible, item, onClose, onSave, onQuickAdd, onScan, 
     setBaseName(product.name ?? '');
     setPrice(product.price ? String(toMajor(product.price)) : '');
     setProductId(product.productId);
+    setUnit(product.unit || 'pcs');
+    setAmount('');
     setVariantId(null);
     setVariants(product.hasVariants ? [] : null);
     if (agri) setExtra((x) => ({ ...x, ...agriText(agri.last({ productId: product.productId, name: product.name })), batch: '', mfg: '', expiry: '' }));
@@ -217,12 +237,28 @@ export const ItemSheet = ({ visible, item, onClose, onSave, onQuickAdd, onScan, 
 
   const parsedQty = QTY.test(qty.trim()) ? Number(qty.trim()) : null;
   const parsedPrice = priceField.safeParse(price);
-  const preview = parsedQty && parsedPrice.success ? itemTotal({ qty: parsedQty, price: parsedPrice.data }) : null;
+  const loose = Boolean(QUICK_QTY[unit]);
+  const parsedAmount = loose && amount.trim() ? priceField.safeParse(amount) : null;
+  const byAmount = Boolean(parsedAmount?.success && parsedAmount.data > 0);
+  const preview = byAmount ? parsedAmount.data
+    : parsedQty && parsedPrice.success ? itemTotal({ qty: parsedQty, price: parsedPrice.data }) : null;
+
+  /** ₹100 at ₹300 a litre → 0.333 litre. Run when the amount or the price changes. */
+  const qtyFor = (amountText, priceText) => {
+    const a = priceField.safeParse(amountText);
+    const p = priceField.safeParse(priceText);
+    if (!a.success || !p.success || !(a.data > 0) || !(p.data > 0)) return;
+    const q = Math.round((a.data * 1000) / p.data) / 1000;
+    if (q > 0) setQty(formatQty(q));
+  };
+  const changeQty = (v) => { setQty(v); setAmount(''); setErrors((e) => ({ ...e, qty: undefined })); };
+  const changeAmount = (v) => { setAmount(v); qtyFor(v, price); setErrors((e) => ({ ...e, qty: undefined, amount: undefined })); };
 
   const save = () => {
     const next = {};
     if (!parsedQty || parsedQty > BOOK_QTY_MAX) next.qty = t('Enter a quantity, like 1 or 2.5');
     if (!parsedPrice.success) next.price = t('Enter a price, like 250 or 99.50');
+    if (parsedAmount && !byAmount) next.amount = t('Enter a price, like 250 or 99.50');
     if (variants?.length && !variantId) next.variant = t('Choose the size or colour');
     const mfg = agri ? parseMonth(extra.mfg) : undefined;
     const expiry = agri ? parseMonth(extra.expiry) : undefined;
@@ -236,6 +272,7 @@ export const ItemSheet = ({ visible, item, onClose, onSave, onQuickAdd, onScan, 
       ...(agri && extra.batch.trim() ? { batch: extra.batch.trim() } : {}),
       ...(mfg ? { mfg } : {}),
       ...(expiry ? { expiry } : {}),
+      ...(byAmount ? { total: parsedAmount.data } : {}),
     };
     const result = bookItemSchema.safeParse(line);
     if (!result.success) {
@@ -244,6 +281,7 @@ export const ItemSheet = ({ visible, item, onClose, onSave, onQuickAdd, onScan, 
         ...(issues.name ? { name: t('Enter the item name') } : {}),
         ...(issues.qty ? { qty: t('Enter a quantity, like 1 or 2.5') } : {}),
         ...(issues.price ? { price: t('Enter a price, like 250 or 99.50') } : {}),
+        ...(issues.total ? { amount: t('The amount is too small for this price') } : {}),
         ...(issues.hsn ? { hsn: t('HSN code is 4, 6 or 8 digits') } : {}),
         ...(issues.batch ? { batch: t('Enter the batch number for these dates') } : {}),
         ...(issues.expiry ? { expiry: t('Expiry must be after manufacture') } : {}),
@@ -351,16 +389,17 @@ export const ItemSheet = ({ visible, item, onClose, onSave, onQuickAdd, onScan, 
             <Field
               label={t('Quantity')}
               value={qty}
-              onChangeText={(v) => { setQty(v); setErrors((e) => ({ ...e, qty: undefined })); }}
+              onChangeText={changeQty}
               keyboardType="decimal-pad"
               maxLength={10}
               containerStyle={{ flex: 1 }}
               error={errors.qty}
+              hint={SMALLER[unit] && parsedQty && parsedQty < 1 ? `= ${formatQty(parsedQty * 1000)} ${t(UNIT_LABELS[SMALLER[unit]])}` : undefined}
             />
             <Field
-              label={t('Price per unit')}
+              label={unit === 'pcs' ? t('Price per unit') : t('Price per {unit}', { unit: t(UNIT_LABELS[unit]) })}
               value={price}
-              onChangeText={(v) => { setPrice(v); setErrors((e) => ({ ...e, price: undefined })); }}
+              onChangeText={(v) => { setPrice(v); if (amount.trim()) qtyFor(amount, v); setErrors((e) => ({ ...e, price: undefined })); }}
               keyboardType="decimal-pad"
               prefix="₹"
               placeholder="0"
@@ -369,8 +408,26 @@ export const ItemSheet = ({ visible, item, onClose, onSave, onQuickAdd, onScan, 
               error={errors.price}
             />
           </Row>
+          {loose ? (
+            <>
+              <FilterChips options={QUICK_QTY[unit].map(([value, label]) => ({ value, label }))} value={!byAmount && parsedQty ? formatQty(parsedQty) : null}
+                onChange={changeQty} style={styles.units} />
+              <Field
+                label={t('Or by amount')}
+                value={amount}
+                onChangeText={changeAmount}
+                keyboardType="decimal-pad"
+                prefix="₹"
+                placeholder="0"
+                maxLength={10}
+                hint={t('Customer asks for ₹100 worth: type 100, the quantity is worked out.')}
+                error={errors.amount}
+              />
+            </>
+          ) : null}
           <Caption style={styles.label}>{t('Unit')}</Caption>
-          <FilterChips options={BOOK_UNITS.map((u) => ({ value: u, label: UNIT_LABELS[u] }))} value={unit} onChange={setUnit} style={styles.units} />
+          <FilterChips options={BOOK_UNITS.map((u) => ({ value: u, label: UNIT_LABELS[u] }))} value={unit}
+            onChange={(u) => { setUnit(u); if (!QUICK_QTY[u]) setAmount(''); }} style={styles.units} />
           {agri ? (
             <AgriItemFields kind={agri.kind} value={extra} onChange={(v) => { setExtra(v); setErrors((e) => ({ ...e, hsn: undefined, batch: undefined, mfg: undefined, expiry: undefined })); }}
               errors={errors} stock={agri.stock} today={agri.today} qty={parsedQty}

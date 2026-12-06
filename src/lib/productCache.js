@@ -26,7 +26,7 @@ const sizeRow = (product, v) => ({
   label: sizeLabel(v.attributes),
   sku: v.sku ? normalizeItemCode(v.sku) : null,
   price: v.price || product.price,
-  unit: 'pcs',
+  unit: product.unit || 'pcs',
   stockTracked: product.trackInventory === false ? 0 : 1,
   sortOrder: v.sortOrder ?? 0,
 });
@@ -41,7 +41,7 @@ export const rowsForProduct = (product) => {
   if (product.hasVariants || sizes.length) return sizes.map((v) => sizeRow(product, v));
   return [{
     productId: product.productId, variantId: '', name: product.name, label: '', sku: product.sku ? normalizeItemCode(product.sku) : null,
-    price: product.price, unit: 'pcs', stockTracked: product.trackInventory === false ? 0 : 1, sortOrder: 0,
+    price: product.price, unit: product.unit || 'pcs', stockTracked: product.trackInventory === false ? 0 : 1, sortOrder: 0,
   }];
 };
 
@@ -153,7 +153,12 @@ export const lineFor = (row) => ({
 export const addOrIncrement = (items, line) => {
   const i = items.findIndex((it) => it.productId && it.productId === line.productId && (it.variantId ?? '') === (line.variantId ?? ''));
   if (i < 0) return [...items, line];
-  return items.map((it, j) => (j === i ? { ...it, qty: Math.min(BOOK_QTY_MAX, Number(it.qty) + 1) } : it));
+  // One more of a line billed by amount is billed by quantity again: the old amount no longer matches.
+  return items.map((it, j) => {
+    if (j !== i) return it;
+    const { total: _amount, ...rest } = it;
+    return { ...rest, qty: Math.min(BOOK_QTY_MAX, Number(it.qty) + 1) };
+  });
 };
 
 /**
