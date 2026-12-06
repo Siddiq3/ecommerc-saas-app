@@ -1,8 +1,10 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { Screen } from '../../src/components/Screen.jsx';
+import { AdBanner } from '../../src/components/AdBanner.jsx';
+import { prepareInterstitial, showInterstitial } from '../../src/lib/ads.js';
 import { Body, Button, Caption, Card, Divider, EmptyState, Heading, Row, Touchable } from '../../src/components/ui.jsx';
 import { SyncBadge } from '../../src/components/book.jsx';
 import { STATUSES, StaffSheet, StatusChip, wageLabel } from '../../src/components/staff.jsx';
@@ -20,6 +22,8 @@ import { colors, space } from '../../src/theme.js';
 export default function StaffRegister() {
   const t = useT();
   const router = useRouter();
+  // Leaving the register after marking attendance is a natural break for a full-screen ad.
+  useEffect(() => { prepareInterstitial(); return () => { showInterstitial(); }; }, []);
   const today = dayKey();
   const [date, setDate] = useState(today);
   const [adding, setAdding] = useState(false);
@@ -108,6 +112,8 @@ export default function StaffRegister() {
           </Card>
         </>
       )}
+
+      <AdBanner />
 
       <StaffSheet visible={adding} onClose={() => setAdding(false)} />
     </Screen>

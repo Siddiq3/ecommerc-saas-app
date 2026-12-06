@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { Screen } from '../../src/components/Screen.jsx';
+import { AdBanner } from '../../src/components/AdBanner.jsx';
 import { Body, Caption, Card, Divider, EmptyState, Touchable } from '../../src/components/ui.jsx';
 import { SearchBar } from '../../src/components/Filters.jsx';
 import { CATEGORY_LABELS, KIND_LABELS, MODE_LABELS, entryLabel } from '../../src/components/book.jsx';
@@ -76,6 +77,7 @@ export default function BookSearch() {
               );
             })}
           </Card>
+          <AdBanner />
         </>
       )}
     </Screen>
