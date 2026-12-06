@@ -128,6 +128,9 @@ export const type = {
 export const contentMaxWidth = 640;
 
 /** 4pt grid. Every margin in the app is one of these. */
+/** Height of the bottom tab bar, above the gesture bar inset. */
+export const TAB_BAR_HEIGHT = 60;
+
 export const space = { xs: 4, sm: 8, md: 12, lg: 16, xl: 24, xxl: 32, xxxl: 48 };
 
 /**

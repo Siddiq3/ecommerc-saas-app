@@ -6,7 +6,7 @@ import { BANNER_UNIT as UNIT_ID, adsReady } from '../lib/ads.js';
 import { space } from '../theme.js';
 
 /**
- * One AdMob ad at the end of a list screen (day book, khata), sized to the empty space below the content:
+ * One AdMob ad at the end of a screen (home, day book, khata), sized to the empty space below the content:
  * a 300×250 medium rectangle when it fits above the bottom buttons, otherwise a small adaptive banner.
  *
  * Placed in the scrolling content, never in a footer or beside Save/Bill buttons: AdMob treats ads next to
@@ -16,7 +16,8 @@ const MREC_HEIGHT = 250;
 /** Room the screen's bottom buttons (day book footer, khata's floating Add button) take, above the gesture bar. */
 const BOTTOM_CONTROLS = 88;
 
-export const AdBanner = () => {
+/** `bottomControls`: what covers the bottom of this screen instead, such as the tab bar on home. */
+export const AdBanner = ({ bottomControls = BOTTOM_CONTROLS }) => {
   const [canShow, setCanShow] = useState(false);
   const [failed, setFailed] = useState(false);
   const [size, setSize] = useState(null);
@@ -34,10 +35,10 @@ export const AdBanner = () => {
   const measure = useCallback(() => {
     if (!canShow || size || !slot.current) return;
     slot.current.measureInWindow((_x, top) => {
-      const free = windowHeight - top - insets.bottom - BOTTOM_CONTROLS - space.xl;
+      const free = windowHeight - top - insets.bottom - bottomControls - space.xl;
       setSize(free >= MREC_HEIGHT ? BannerAdSize.MEDIUM_RECTANGLE : BannerAdSize.ANCHORED_ADAPTIVE_BANNER);
     });
-  }, [canShow, size, windowHeight, insets.bottom]);
+  }, [canShow, size, windowHeight, insets.bottom, bottomControls]);
   useEffect(measure, [measure]);
 
   // No space is kept for an ad that is not there: offline, no fill, or no consent.

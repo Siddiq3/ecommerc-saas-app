@@ -9,7 +9,7 @@ import { useLocale } from '../../src/state/locale.jsx';
 import { useOrderCounts } from '../../src/state/counts.js';
 import { useRefreshOnFocus } from '../../src/lib/useAsync.js';
 import { canShrink } from '../../src/components/ui.jsx';
-import { colors, space, type } from '../../src/theme.js';
+import { TAB_BAR_HEIGHT as BAR_HEIGHT, colors, space, type } from '../../src/theme.js';
 import { SHOW_INSTAGRAM } from '../../src/lib/instagram-access.js';
 
 /**
@@ -157,7 +157,6 @@ export default function TabsLayout() {
   );
 }
 
-const BAR_HEIGHT = 60;
 
 const styles = StyleSheet.create({
   bar: {
