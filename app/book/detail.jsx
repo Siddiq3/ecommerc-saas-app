@@ -2,6 +2,7 @@ import { Alert as RNAlert, Linking, Platform, Share, StyleSheet, View } from 're
 import { useLocalSearchParams, useNavigation, useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { Screen } from '../../src/components/Screen.jsx';
+import { AdBanner } from '../../src/components/AdBanner.jsx';
 import { Body, Button, Caption, Card, Divider, Loading, Row, Touchable } from '../../src/components/ui.jsx';
 import {
   Avatar, CATEGORY_LABELS, EntrySafety, KIND_LABELS, KhataStatusBar, entryLabel, entryMessage, isSupplier, khataBar, useBillPrinting,
@@ -135,6 +136,8 @@ export default function EntryDetail() {
       <View style={styles.safety}>
         <EntrySafety entryId={entry.entryId} />
       </View>
+
+      <AdBanner />
     </Screen>
   );
 }

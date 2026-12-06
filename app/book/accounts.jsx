@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { useLocalSearchParams } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
@@ -6,6 +6,8 @@ import * as Print from 'expo-print';
 import * as Sharing from 'expo-sharing';
 import { cacheDirectory, writeAsStringAsync } from 'expo-file-system/legacy';
 import { Screen } from '../../src/components/Screen.jsx';
+import { AdBanner } from '../../src/components/AdBanner.jsx';
+import { prepareInterstitial, showInterstitial } from '../../src/lib/ads.js';
 import { Alert, Body, Button, Caption, Card, Divider, Heading, Loading, Row, Touchable } from '../../src/components/ui.jsx';
 import { FilterChips } from '../../src/components/Filters.jsx';
 import { CATEGORY_LABELS, MoneyLine, SectionTitle, isSupplier, useShop } from '../../src/components/book.jsx';
@@ -50,6 +52,7 @@ function Accounts() {
   const params = useLocalSearchParams();
   const shop = useShop();
   const book = useAgriBook(true);
+  useEffect(() => { prepareInterstitial(); return () => { showInterstitial(); }; }, []);
   const [tab, setTab] = useState(TABS.some((x) => x.value === params.tab) ? String(params.tab) : 'gst');
   const [period, setPeriod] = useState('month');
   const [anchor, setAnchor] = useState(null);
@@ -150,6 +153,8 @@ function Accounts() {
       {report && tab === 'pl' ? <ProfitView pl={report} /> : null}
       {report && tab === 'stock' ? <StockView stock={report} today={today} /> : null}
       {report && tab === 'due' ? <DueView rows={report} supplier={side === 'supplier'} /> : null}
+
+      {report ? <AdBanner /> : null}
     </Screen>
   );
 }

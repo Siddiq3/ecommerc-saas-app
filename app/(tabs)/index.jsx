@@ -9,6 +9,7 @@ import {
 } from '../../src/components/ui.jsx';
 import { OrderRow } from '../../src/components/domain.jsx';
 import { PlanBanner } from '../../src/components/PlanBanner.jsx';
+import { AdBanner } from '../../src/components/AdBanner.jsx';
 import { Checklist } from '../../src/components/Stepper.jsx';
 import { SkeletonList, SkeletonStats } from '../../src/components/Skeleton.jsx';
 import { FadeIn, Stagger, haptic } from '../../src/components/motion.jsx';
@@ -26,7 +27,7 @@ import {
 } from '../../src/api/endpoints.js';
 import { formatMoney, percentChange } from '../../src/lib/format.js';
 import { storeUrl as storeAddress, storeHostname } from '../../src/lib/storefront.js';
-import { colors, fonts, radius, space, type } from '../../src/theme.js';
+import { TAB_BAR_HEIGHT, colors, fonts, radius, space, type } from '../../src/theme.js';
 
 /**
  * Home — the merchant's command center.
@@ -139,6 +140,9 @@ function BooksHome() {
           <Body strong style={styles.viewText}>{turning ? '…' : t('Start')}</Body>
         </Touchable>
       </Card>}
+
+      {/* Bill book home (khata only and fertilizer): one ad in the empty space below the shortcuts. */}
+      <AdBanner bottomControls={TAB_BAR_HEIGHT} />
     </Screen>
   );
 }
