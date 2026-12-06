@@ -153,7 +153,12 @@ export const lineFor = (row) => ({
 export const addOrIncrement = (items, line) => {
   const i = items.findIndex((it) => it.productId && it.productId === line.productId && (it.variantId ?? '') === (line.variantId ?? ''));
   if (i < 0) return [...items, line];
-  return items.map((it, j) => (j === i ? { ...it, qty: Math.min(BOOK_QTY_MAX, Number(it.qty) + 1) } : it));
+  // One more of a line billed by amount is billed by quantity again: the old amount no longer matches.
+  return items.map((it, j) => {
+    if (j !== i) return it;
+    const { total: _amount, ...rest } = it;
+    return { ...rest, qty: Math.min(BOOK_QTY_MAX, Number(it.qty) + 1) };
+  });
 };
 
 /**
