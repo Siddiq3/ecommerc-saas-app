@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import Constants from 'expo-constants';
 import { Alert as RNAlert, Linking, StyleSheet, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
@@ -304,7 +305,7 @@ export default function Account() {
         <Body style={{ color: colors.danger }}>{t('Sign out')}</Body>
       </Touchable>
 
-      <Caption style={styles.version}>{t('StoreFlick for merchants')} · v1.0.0</Caption>
+      <Caption style={styles.version}>{t('StoreFlick for merchants')} · v{Constants.expoConfig?.version ?? ''}</Caption>
     </Screen>
   );
 }
