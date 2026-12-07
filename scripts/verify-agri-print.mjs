@@ -4,9 +4,9 @@
  */
 import assert from 'node:assert/strict';
 import {
-  agriBillHtml, gstReportCsv, gstReportHtml, licenceLines, outstandingCsv, profitHtml, salesCsv, salesHtml, stockCsv, stockHtml,
+  agriBillHtml, gstReportCsv, gstReportHtml, licenceLines, outstandingCsv, profitHtml, registerCsv, registerHtml, salesCsv, salesHtml, stockCsv, stockHtml,
 } from '../src/lib/agriPrint.js';
-import { batchStock, gstReturn, profitAndLoss, salesByItem } from '../src/lib/agri.js';
+import { batchStock, gstReturn, profitAndLoss, salesByItem, scheduleRegister } from '../src/lib/agri.js';
 
 const store = {
   name: 'Sri Rama Fertilizers', gstin: '36ABCDE1234F1Z5', contact: { phone: '9876543210', city: 'Siddipet' },
@@ -52,5 +52,20 @@ assert.ok(salesHtml({ store, sales: sold }).includes('ITEM-WISE SALES'));
 assert.ok(salesHtml({ store, sales: sold }).includes('&lt;b&gt;') && !salesHtml({ store, sales: sold }).includes(`<b>${entry.items[0].name}`),
   'item names are escaped');
 assert.ok(salesCsv({ sales: sold }).startsWith('Item-wise sales,2026-12-01,2026-12-31'));
+
+// A pharmacy's bill: drug licences and pharmacist, patient and doctor, schedule and strip size; the H1 register.
+const chemist = { ...store, licences: { drug20: 'TS/20/118', drug21: 'TS/21/118', pharmacist: 'K. Srinivas' } };
+assert.deepEqual(licenceLines(chemist), ['D.L. No. (20): TS/20/118', 'D.L. No. (21): TS/21/118', 'Pharmacist: K. Srinivas']);
+const rx = { ...entry, patient: 'Lakshmi <b>', doctor: 'Dr. Rao', items: entry.items.map((i) => ({ ...i, unit: 'tab', pack: 10, schedule: 'H1' })) };
+const rxHtml = agriBillHtml({ store: chemist, entry: rx, party: null });
+for (const text of ['D.L. No. (20): TS/20/118', 'Patient: <b>Lakshmi &lt;b&gt;</b>', 'Prescribed by: <b>Dr. Rao</b>', '(Sch. H1)', 'of 10', 'on prescription only']) {
+  assert.ok(rxHtml.includes(text), text);
+}
+assert.ok(!agriBillHtml({ store, entry, party: null }).includes('prescription'), 'no prescription note without scheduled medicines');
+const h1 = scheduleRegister([rx], '2026-12-01', '2026-12-31');
+assert.equal(h1.length, entry.items.length);
+assert.ok(registerHtml({ store: chemist, rows: h1, from: '2026-12-01', to: '2026-12-31' }).includes('SCHEDULE H1 REGISTER'));
+assert.ok(registerHtml({ store: chemist, rows: [], from: '2026-12-01', to: '2026-12-31' }).includes('No Schedule H1 medicines'));
+assert.ok(registerCsv({ rows: h1, from: '2026-12-01', to: '2026-12-31' }).split('\r\n')[2].includes('Dr. Rao'));
 
 console.log('verify-agri-print: ok');

@@ -66,11 +66,14 @@ export default function BookEntry() {
   const params = useLocalSearchParams();
   const { db, saveEntry, deleteEntry, saveReceipt, saveRepeat } = useBook();
   const labels = useBookQuery((db) => readExpenseLabels(db)) ?? [];
-  const { agri } = usePlan();
+  const { agri, pharmacy } = usePlan();
   const agriBook = useAgriBook(agri, { exceptEntryId: params.entryId ? String(params.entryId) : undefined });
 
   const [existing, setExisting] = useState(null);
   const [kind, setKind] = useState(String(params.kind ?? 'sale'));
+  // A pharmacy's bill: who the medicine is for and who prescribed it (needed for Schedule H1 medicines).
+  const [patient, setPatient] = useState('');
+  const [doctor, setDoctor] = useState('');
   // From the khata: just the amount, a note and the date. "Add items or GST" opens the full bill.
   const [simple, setSimple] = useState(params.simple === '1' && !params.entryId);
   // A new entry can arrive pre-filled, e.g. a salary from staff attendance.
@@ -138,6 +141,8 @@ export default function BookEntry() {
       setLabel(e.label ?? '');
       setNote(e.note ?? '');
       setDate(e.date);
+      setPatient(e.patient ?? '');
+      setDoctor(e.doctor ?? '');
       const uri = await readReceipt(db, e.entryId);
       if (uri) setReceipt({ uri, picked: false });
       if (e.partyId) {
@@ -214,6 +219,12 @@ export default function BookEntry() {
       return;
     }
     const lines = itemized && agri && agriBook ? fillAgriLines(items, { kind, stock: agriBook.stock, today: agriBook.today, last: agriBook.last }) : items;
+    const rx = pharmacy && (kind === 'sale' || kind === 'salesReturn');
+    // Schedule H1 medicines go in a register with the patient and the prescribing doctor.
+    if (rx && itemized && lines.some((i) => i.schedule === 'H1') && (!patient.trim() || !doctor.trim())) {
+      setErrors({ ...(patient.trim() ? {} : { patient: t('Enter the patient name') }), ...(doctor.trim() ? {} : { doctor: t('Enter the doctor name') }) });
+      return;
+    }
     const entry = {
       entryId: existing?.entryId ?? ids.entry,
       kind,
@@ -228,6 +239,8 @@ export default function BookEntry() {
       ...(showParty && party ? { partyId: party.partyId } : {}),
       ...(kind === 'expense' && category ? { category } : {}),
       ...(kind === 'expense' && category === 'other' && label.trim() ? { label } : {}),
+      ...(rx && patient.trim() ? { patient: patient.trim() } : {}),
+      ...(rx && doctor.trim() ? { doctor: doctor.trim() } : {}),
       ...(note.trim() ? { note } : {}),
       updatedAt: new Date().toISOString(),
     };
@@ -412,6 +425,14 @@ export default function BookEntry() {
       {showParty && !simple && priceLevel === 'dealer' && pickType !== 'supplier' ? (
         <Caption style={{ marginTop: -space.sm, marginBottom: space.md }}>{t('Billed at dealer prices')}</Caption>
       ) : null}
+      {pharmacy && !simple && (kind === 'sale' || kind === 'salesReturn') ? (
+        <Row gap={space.sm} align="flex-start">
+          <Field label={t('Patient')} value={patient} onChangeText={(v) => { setPatient(v); setErrors((e) => ({ ...e, patient: undefined })); }}
+            maxLength={60} autoCapitalize="words" containerStyle={{ flex: 1 }} error={errors.patient} />
+          <Field label={t('Doctor')} value={doctor} onChangeText={(v) => { setDoctor(v); setErrors((e) => ({ ...e, doctor: undefined })); }}
+            maxLength={60} autoCapitalize="words" placeholder="Dr." containerStyle={{ flex: 1 }} error={errors.doctor} />
+        </Row>
+      ) : null}
 
       <Field label={t('Note (optional)')} value={note} onChangeText={setNote} maxLength={200} />
 
@@ -475,7 +496,7 @@ export default function BookEntry() {
         onSave={saveItem}
         onQuickAdd={quickAdd}
         onScan={() => { setItemIndex(null); setScanning(true); }}
-        agri={agri && agriBook ? { kind, stock: agriBook.stock, today: agriBook.today, last: agriBook.last } : undefined}
+        agri={agri && agriBook ? { kind, stock: agriBook.stock, today: agriBook.today, last: agriBook.last, pharmacy } : undefined}
       />
       <Scanner
         visible={scanning}

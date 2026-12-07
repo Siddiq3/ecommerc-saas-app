@@ -34,6 +34,12 @@ const CHOICES = [
     title: msg('Fertilizer, seeds & pesticides shop'),
     text: msg('GST billing like Tally: batch and expiry stock, licences on bills, GST reports, farmer credit. No website. 3-day free trial.'),
   },
+  {
+    id: 'pharmacy',
+    icon: 'medkit-outline',
+    title: msg('Medical shop / pharmacy'),
+    text: msg('GST billing with batch and expiry, loose tablets from strips, patient and doctor on bills, drug licence and H1 register. No website. 3-day free trial.'),
+  },
 ];
 
 export default function Usage() {
@@ -42,7 +48,7 @@ export default function Usage() {
   const { draft, update } = useOnboarding();
   const t = useT();
 
-  const next = () => router.push(['books', 'agri'].includes(draft.usage) ? '/onboarding/details' : '/onboarding/category');
+  const next = () => router.push(['books', 'agri', 'pharmacy'].includes(draft.usage) ? '/onboarding/details' : '/onboarding/category');
 
   return (
     <StepScreen

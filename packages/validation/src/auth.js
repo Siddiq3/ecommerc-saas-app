@@ -9,8 +9,13 @@ import { BUSINESS_CATEGORIES } from '@storeflick/shared';
  * 'store': the online store and everything (plan after the trial). 'books': bills, khata and expenses only, free.
  * 'agri': a fertilizer, seed and pesticide shop's GST billing (batch and expiry stock, licences on bills, GST reports,
  * crop-season credit). No online store, like 'books', but paid like 'store': a free trial, then a plan.
+ * 'pharmacy': a medical shop's GST billing on the same books as 'agri' (batch and expiry stock, GST reports), with drug
+ * licences on bills, patient and doctor names, Schedule H/H1 register and loose tablets from strips. Paid like 'agri'.
  */
-export const BUSINESS_USAGES = ['store', 'books', 'agri'];
+export const BUSINESS_USAGES = ['store', 'books', 'agri', 'pharmacy'];
+
+/** The usages billed from the GST bill book with batch stock: no online store, paid after a trial. */
+export const GST_BOOK_USAGES = ['agri', 'pharmacy'];
 
 /**
  * Every object here is `.strict()`: a key the schema does not name is a 400, not a

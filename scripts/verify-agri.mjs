@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import { bookEntrySchema } from '@storeflick/validation';
 import {
   ageing, batchStock, batchesFor, cropDueDates, csvCell, expiryAlerts, expiryStatus, gstReturn, interestDue, interestNote,
-  fillAgriLines, isInterState, lastDetailsFor, lowStockAlerts, monthText, parseMonth, profitAndLoss, salesByItem, splitTax, stockValue,
+  baseQty, fillAgriLines, isInterState, lastDetailsFor, lowStockAlerts, monthText, parseMonth, profitAndLoss, salesByItem, scheduleRegister, splitTax, stockValue,
   taxLines, toCsv,
 } from '../src/lib/agri.js';
 
@@ -189,5 +189,35 @@ assert.equal(sales.sales, dap.sales + neemRow.sales);
 assert.equal(sales.profit, dap.profit, 'the margin leaves out items with no cost');
 assert.deepEqual(sales.byBrand.map((b) => [b.brand, b.items]), [['IFFCO', 1], [null, 1]], 'companies first, no company last');
 assert.equal(salesByItem([], '2026-11-01', '2026-11-30').items.length, 0);
+
+/* Pharmacy: strips bought, loose tablets sold, one stock in tablets; the Schedule H1 register. */
+const azi = { name: 'Azithral 500', productId: id(), pack: 5, hsn: '3004', gstRate: 5, batch: 'AZ1', expiry: '2028-03', schedule: 'H1' };
+const ph = [
+  entry({ kind: 'purchase', mode: 'credit', partyId: id(), date: '2026-12-01', amount: 10 * 10_500, items: [{ ...azi, qty: 10, unit: 'strip', price: 10_500 }] }),
+  entry({ kind: 'sale', mode: 'cash', date: '2026-12-05', amount: 2 * 11_950 + 3 * 2_390, patient: 'Lakshmi', doctor: 'Dr. Rao', billNo: '12',
+    items: [{ ...azi, qty: 2, unit: 'strip', price: 11_950 }, { ...azi, qty: 3, unit: 'tab', price: 2_390 }] }),
+  entry({ kind: 'salesReturn', mode: 'cash', date: '2026-12-06', amount: 2_390, patient: 'Lakshmi', doctor: 'Dr. Rao', items: [{ ...azi, qty: 1, unit: 'tab', price: 2_390 }] }),
+];
+assert.equal(baseQty({ qty: 2, unit: 'strip', pack: 5 }), 10);
+assert.equal(baseQty({ qty: 3, unit: 'tab', pack: 5 }), 3);
+assert.equal(baseQty({ qty: 2, unit: 'bag' }), 2, 'no strip size: as it is');
+const azStock = batchStock(ph);
+assert.equal(azStock.length, 1, 'strips and tablets are one batch');
+assert.deepEqual([azStock[0].qty, azStock[0].unit], [50 - 10 - 3 + 1, 'tab'], '10 strips of 5 in, 2 strips and 3 tablets out, 1 back');
+assert.equal(azStock[0].unitCost, 2_000, '₹105 a strip incl. 5% is ₹100, ₹20 a tablet');
+assert.equal(azStock[0].value, 38 * 2_000);
+const azSales = salesByItem(ph, '2026-12-01', '2026-12-31').items[0];
+assert.deepEqual([azSales.qty, azSales.unit, azSales.cost], [12, 'tab', 12 * 2_000], 'sales in tablets, less the return');
+assert.deepEqual(lastDetailsFor(ph, azi).pack, 5, 'the strip size comes back for the next line');
+assert.equal(lastDetailsFor(ph, azi).schedule, 'H1');
+const register = scheduleRegister(ph, '2026-12-01', '2026-12-31');
+assert.deepEqual(register.map((r) => [r.date, r.patient, r.doctor, r.qty, r.unit]), [
+  ['2026-12-05', 'Lakshmi', 'Dr. Rao', 2, 'strip'], ['2026-12-05', 'Lakshmi', 'Dr. Rao', 3, 'tab'], ['2026-12-06', 'Lakshmi', 'Dr. Rao', -1, 'tab'],
+], 'H1 sales with patient and doctor; a return goes in as minus');
+assert.equal(scheduleRegister(ph, '2026-12-06', '2026-12-31').length, 1, 'by date');
+assert.equal(scheduleRegister(ph.map((e) => ({ ...e, items: e.items.map((i) => ({ ...i, schedule: 'H' })) })), '2026-12-01', '2026-12-31').length, 0, 'H is not H1');
+for (const e of ph) assert.ok(bookEntrySchema.safeParse(e).success, `pharmacy ${e.kind} is valid`);
+assert.ok(!bookEntrySchema.safeParse({ ...ph[0], patient: 'X' }).success, 'a purchase has no patient');
+assert.ok(!bookEntrySchema.safeParse({ ...ph[1], items: [{ ...ph[1].items[0], unit: 'bottle' }, ph[1].items[1]] }).success, 'strip size only on strip or tablet');
 
 console.log('verify-agri: ok');

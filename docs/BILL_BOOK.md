@@ -363,3 +363,27 @@ Like Tally's price levels, for the common case of a farmer rate and a sub-dealer
   price (and back when the customer changes). Each line added afterwards gets the dealer price too. A price typed by
   hand, a line billed by amount, typed items and products with sizes are left alone. Editing an old bill never
   reprices it. (`applyPriceLevel` and `readDealerPrices` in `src/lib/productCache.js`.)
+
+## Pharmacy (usage 'pharmacy')
+
+A medical shop's GST billing, on the same books as the fertilizer shop (`src/lib/agri.js`): batches with expiry
+(soonest first, expired never offered), HSN and GST per line, GST returns, profit and loss, stock, item and company
+sales, low stock, khata with interest. Paid like the fertilizer shop: the free trial, then a plan; no online store.
+`usePlan()` gives `agri: true` and `pharmacy: true`; `agri && !pharmacy` is a fertilizer shop.
+
+Different from a fertilizer shop:
+
+- **Licences on every bill**: drug licence numbers (Form 20 and Form 21) and the registered pharmacist
+  (`licences.drug20`, `drug21`, `pharmacist`), set in Account → Shop licences & GST.
+- **Patient and doctor** on a sale or sales return (`entry.patient`, `entry.doctor`), printed as "Patient · Prescribed
+  by". Required when the bill has a Schedule H1 medicine.
+- **Schedule H / H1** per line (`item.schedule`), marked "(Sch. H1)" on the bill with a prescription-only note.
+- **Strips and loose tablets**: units `strip`, `tab`, `tube`, `vial`. A line in strips or tablets names the tablets in
+  a strip (`item.pack`); stock, cost and item sales count in tablets (`baseQty`), so a strip bought and 3 tablets sold
+  come off one batch. Switching a line between strip and tablet converts the price (₹120 a strip of 10 → ₹12). The
+  server counts a product's stock the same way.
+- **H1 register** tab in GST & accounts: every H1 medicine sold, with date, bill no, patient, doctor, batch and
+  quantity (returns as minus), by month or year, as PDF and Excel (`scheduleRegister`, `registerHtml`, `registerCsv`).
+- No crop-season due dates in the khata; "Village" reads "Area".
+
+Not yet: search by composition (salt) for substitutes, and a Schedule H register (only H1 is kept).

@@ -77,7 +77,14 @@ export const BOOK_SYNC_MAX = 100;
  * How an item on a bill is counted: pieces, length (cloth), weight, volume or packs. A fertilizer shop also sells by
  * the bag (urea, DAP), the packet (seeds), the bottle (pesticide) and the quintal (100 kg).
  */
-export const BOOK_UNITS = ['pcs', 'm', 'kg', 'g', 'l', 'ml', 'pair', 'set', 'dozen', 'box', 'bag', 'packet', 'bottle', 'qtl'];
+export const BOOK_UNITS = [
+  'pcs', 'm', 'kg', 'g', 'l', 'ml', 'pair', 'set', 'dozen', 'box', 'bag', 'packet', 'bottle', 'qtl',
+  // A pharmacy: a strip of tablets (bought and sold whole, or opened), a loose tablet, a tube, a vial.
+  'strip', 'tab', 'tube', 'vial',
+];
+
+/** A medicine's schedule, for the prescription rules: H and H1 need a prescription; H1 sales go in a register. */
+export const DRUG_SCHEDULES = ['H', 'H1'];
 export const BOOK_ITEMS_MAX = 50;
 export const BOOK_QTY_MAX = 100_000;
 
@@ -133,6 +140,10 @@ export const bookItemSchema = z
     batch: batchNumber.optional(),
     mfg: monthOnly.optional(),
     expiry: monthOnly.optional(),
+    // A pharmacy's line (usage 'pharmacy'): tablets in a strip, so a strip bought and loose tablets sold share one
+    // stock counted in tablets (unit 'strip' or 'tab'); and the medicine's schedule.
+    pack: z.number().int('Tablets in a strip is a whole number').min(2, 'A strip has at least 2').max(1000, 'Too many in a strip').optional(),
+    schedule: z.enum(DRUG_SCHEDULES).optional(),
     // Billed by amount: what the customer asked for. The quantity is that amount ÷ price, to three decimals.
     total: money.optional(),
   })
@@ -142,7 +153,8 @@ export const bookItemSchema = z
   })
   .refine((i) => !i.variantId || i.productId, { path: ['variantId'], message: 'A variant needs its product' })
   .refine((i) => i.batch || (!i.mfg && !i.expiry), { path: ['batch'], message: 'Dates belong to a batch: enter the batch number' })
-  .refine((i) => !i.mfg || !i.expiry || i.mfg <= i.expiry, { path: ['expiry'], message: 'Expiry must be after manufacture' });
+  .refine((i) => !i.mfg || !i.expiry || i.mfg <= i.expiry, { path: ['expiry'], message: 'Expiry must be after manufacture' })
+  .refine((i) => !i.pack || i.unit === 'strip' || i.unit === 'tab', { path: ['pack'], message: 'Tablets in a strip go with strip or tablet' });
 
 export const bookEntrySchema = z
   .object({
@@ -160,6 +172,9 @@ export const bookEntrySchema = z
     gstRate: z.number().refine((r) => BOOK_GST_RATES.includes(r), 'Choose a GST rate').optional(),
     // Expenses only: the owner's own name for an "other" expense (Tea, Petrol).
     label: shortText(1, 30, 'Expense name').optional(),
+    // A pharmacy's sale or return: who the medicine is for and who prescribed it (the Schedule H1 register needs both).
+    patient: shortText(1, 60, 'Patient name').optional(),
+    doctor: shortText(1, 60, 'Doctor name').optional(),
     note,
     updatedAt: syncStamp,
     deleted: z.boolean().default(false),
@@ -179,6 +194,11 @@ export const bookEntrySchema = z
       if (entry[field] !== undefined && !goods) ctx.addIssue({ code: z.ZodIssueCode.custom, path: [field], message: 'Only a bill, purchase or return has this' });
     }
     if (entry.label !== undefined && entry.kind !== 'expense') ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['label'], message: 'Only an expense has a name' });
+    for (const field of ['patient', 'doctor']) {
+      if (entry[field] !== undefined && entry.kind !== 'sale' && entry.kind !== 'salesReturn') {
+        ctx.addIssue({ code: z.ZodIssueCode.custom, path: [field], message: 'Only a bill or a return has a patient and doctor' });
+      }
+    }
   })
   .superRefine((entry, ctx) => {
     const issue = (path, message) => ctx.addIssue({ code: z.ZodIssueCode.custom, path: [path], message });

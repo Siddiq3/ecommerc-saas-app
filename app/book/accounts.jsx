@@ -12,9 +12,10 @@ import { Alert, Body, Button, Caption, Card, Divider, Heading, Loading, Row, Tou
 import { FilterChips } from '../../src/components/Filters.jsx';
 import { CATEGORY_LABELS, MoneyLine, SectionTitle, isSupplier, useShop } from '../../src/components/book.jsx';
 import { AgriRoute, useAgriBook } from '../../src/components/agri.jsx';
-import { ageing, expiryStatus, gstReturn, monthText, profitAndLoss, salesByItem } from '../../src/lib/agri.js';
+import { ageing, expiryStatus, gstReturn, monthText, profitAndLoss, salesByItem, scheduleRegister } from '../../src/lib/agri.js';
+import { usePlan } from '../../src/state/plan.jsx';
 import {
-  gstReportCsv, gstReportHtml, outstandingCsv, outstandingHtml, profitCsv, profitHtml, salesCsv, salesHtml, stockCsv, stockHtml,
+  gstReportCsv, gstReportHtml, outstandingCsv, outstandingHtml, profitCsv, profitHtml, registerCsv, registerHtml, salesCsv, salesHtml, stockCsv, stockHtml,
 } from '../../src/lib/agriPrint.js';
 import { daysInMonth, monthOf, shiftMonth } from '../../src/lib/book.js';
 import { msg } from '../../src/lib/i18n.js';
@@ -27,6 +28,8 @@ const TABS = [
   { value: 'gst', label: msg('GST') }, { value: 'sales', label: msg('Sales') }, { value: 'pl', label: msg('Profit & loss') },
   { value: 'stock', label: msg('Stock') }, { value: 'due', label: msg('Outstanding') },
 ];
+/** A pharmacy also keeps the Schedule H1 register. */
+const PHARMACY_TABS = [...TABS, { value: 'h1', label: msg('H1 register') }];
 const PERIODS = [{ value: 'month', label: msg('Month') }, { value: 'fy', label: msg('Financial year') }];
 const AGE_LABELS = [msg('0–30 days'), msg('31–60 days'), msg('61–90 days'), msg('Over 90 days')];
 
@@ -52,8 +55,10 @@ function Accounts() {
   const params = useLocalSearchParams();
   const shop = useShop();
   const book = useAgriBook(true);
+  const { pharmacy } = usePlan();
+  const tabs = pharmacy ? PHARMACY_TABS : TABS;
   useEffect(() => { prepareInterstitial(); return () => { showInterstitial(); }; }, []);
-  const [tab, setTab] = useState(TABS.some((x) => x.value === params.tab) ? String(params.tab) : 'gst');
+  const [tab, setTab] = useState(PHARMACY_TABS.some((x) => x.value === params.tab) ? String(params.tab) : 'gst');
   const [period, setPeriod] = useState('month');
   const [anchor, setAnchor] = useState(null);
   const [side, setSide] = useState('customer');
@@ -68,6 +73,7 @@ function Accounts() {
     if (tab === 'gst') return gstReturn(inRange, { parties: book.parties, shopGstin: shop.gstin || null });
     if (tab === 'pl') return profitAndLoss(book.entries, from, to, { parties: book.parties });
     if (tab === 'sales') return salesByItem(book.entries, from, to, { catalog: book.catalog });
+    if (tab === 'h1') return scheduleRegister(book.entries, from, to);
     if (tab === 'due') {
       const byParty = new Map();
       for (const e of book.entries) if (e.partyId) byParty.set(e.partyId, [...(byParty.get(e.partyId) ?? []), e]);
@@ -92,6 +98,7 @@ function Accounts() {
       gst: () => ({ name: `gst-${from}-to-${to}`, html: gstReportHtml({ store: shop, from, to, report }), csv: gstReportCsv({ from, to, report }) }),
       pl: () => ({ name: `profit-loss-${from}-to-${to}`, html: profitHtml({ store: shop, pl: report }), csv: profitCsv({ pl: report }) }),
       sales: () => ({ name: `item-sales-${from}-to-${to}`, html: salesHtml({ store: shop, sales: report }), csv: salesCsv({ sales: report }) }),
+      h1: () => ({ name: `h1-register-${from}-to-${to}`, html: registerHtml({ store: shop, rows: report, from, to }), csv: registerCsv({ rows: report, from, to }) }),
       stock: () => ({ name: `stock-${today}`, html: stockHtml({ store: shop, stock: report, today }), csv: stockCsv({ stock: report, today }) }),
       due: () => ({
         name: `${side === 'supplier' ? 'payables' : 'receivables'}-${today}`,
@@ -116,7 +123,7 @@ function Accounts() {
     }
   };
 
-  const dated = tab === 'gst' || tab === 'pl' || tab === 'sales';
+  const dated = tab === 'gst' || tab === 'pl' || tab === 'sales' || tab === 'h1';
   return (
     <Screen
       footer={(
@@ -128,7 +135,7 @@ function Accounts() {
         </Row>
       )}
     >
-      <FilterChips options={TABS.map((o) => ({ ...o, label: t(o.label) }))} value={tab} onChange={setTab} />
+      <FilterChips options={tabs.map((o) => ({ ...o, label: t(o.label) }))} value={tab} onChange={setTab} />
       {dated ? (
         <>
           <FilterChips options={PERIODS.map((o) => ({ ...o, label: t(o.label) }))} value={period} onChange={(p) => { setPeriod(p); setAnchor(null); }}
@@ -153,6 +160,7 @@ function Accounts() {
       {!report ? <Loading /> : null}
       {report && tab === 'gst' ? <GstView report={report} registered={Boolean(shop.gstin)} /> : null}
       {report && tab === 'sales' ? <SalesView sales={report} /> : null}
+      {report && tab === 'h1' ? <RegisterView rows={report} /> : null}
       {report && tab === 'pl' ? <ProfitView pl={report} /> : null}
       {report && tab === 'stock' ? <StockView stock={report} today={today} lowStock={book.lowStock} initial={params.only === 'low' ? 'low' : 'all'} /> : null}
       {report && tab === 'due' ? <DueView rows={report} supplier={side === 'supplier'} /> : null}
@@ -289,6 +297,33 @@ function StockView({ stock, today, lowStock = [], initial = 'all' }) {
         }) : <Caption style={styles.empty}>{t('No stock yet. Add opening stock or a purchase with batch numbers.')}</Caption>}
       </Card>
       )}
+    </>
+  );
+}
+
+/** The Schedule H1 register: each H1 medicine sold, with the patient and the doctor. */
+function RegisterView({ rows }) {
+  const t = useT();
+  return (
+    <>
+      <Card padded={false} style={styles.card}>
+        {rows.length ? rows.map((r, i) => (
+          <View key={`${r.entryId}-${i}`}>
+            {i ? <Divider /> : null}
+            <View style={styles.row}>
+              <View style={{ flex: 1 }}>
+                <Body numberOfLines={1}>{r.name}</Body>
+                <Caption numberOfLines={2}>{[
+                  formatDate(`${r.date}T00:00:00`, undefined, { day: 'numeric', month: 'short' }),
+                  r.patient, r.doctor, r.batch,
+                ].filter(Boolean).join(' · ')}</Caption>
+              </View>
+              <Body>{`${r.qty} ${r.unit}`}</Body>
+            </View>
+          </View>
+        )) : <Caption style={styles.empty}>{t('No Schedule H1 medicines sold in this period.')}</Caption>}
+      </Card>
+      <Caption style={styles.note}>{t('Keep this register for 3 years. Share it as PDF for inspection.')}</Caption>
     </>
   );
 }

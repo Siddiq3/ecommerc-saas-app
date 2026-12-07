@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { AppState } from 'react-native';
 import { isEntitled } from '@storeflick/shared';
+import { GST_BOOK_USAGES } from '@storeflick/validation';
 import { businesses, subscription } from '../api/endpoints.js';
 import { readShopPlan, saveShopPlan } from '../api/storage.js';
 import { useAuth } from './auth.jsx';
@@ -49,7 +50,7 @@ export const PlanProvider = ({ children }) => {
   const saved = cached && cached.businessId === businessId ? cached : null;
   const status = current ?? (saved?.plan_status ? saved : null);
   const usage = current?.usage ?? saved?.usage;
-  const deadline = usage === 'agri'
+  const deadline = GST_BOOK_USAGES.includes(usage)
     ? Date.parse(status?.offlineAccessEndsAt ?? (status?.plan_status === 'trial_active' ? status.trialEndsAt : ''))
     : NaN;
   useEffect(() => {
@@ -149,12 +150,17 @@ export const PlanProvider = ({ children }) => {
       /** Null until the first successful load, so screens can hold rather than flash the lock. */
       entitled: planStatus === null ? null : isEntitled(planStatus),
       needsOnboarding: Boolean(status?.needsOnboarding),
-      /** No online store: khata only ('books') or a fertilizer shop ('agri'). Hides orders, the storefront and Instagram. */
-      books: ['books', 'agri'].includes(usage),
+      /** No online store: khata only ('books'), a fertilizer shop ('agri') or a pharmacy. Hides orders, the storefront and Instagram. */
+      books: usage === 'books' || GST_BOOK_USAGES.includes(usage),
       /** Khata only: bills, khata and expenses, free and never locked. */
       free: usage === 'books',
       /** A fertilizer, seed and pesticide shop: GST billing with batches, licences and reports; a trial, then a plan. */
-      agri: usage === 'agri',
+      agri: GST_BOOK_USAGES.includes(usage),
+      /**
+       * A pharmacy: the fertilizer shop's GST books (so `agri` is true too) with drug licences, patient and doctor,
+       * Schedule H/H1 and loose tablets. `agri && !pharmacy` is a fertilizer shop: crop-season credit, dealer licences.
+       */
+      pharmacy: usage === 'pharmacy',
       refresh,
       setUsage,
     };
