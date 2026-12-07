@@ -3,6 +3,7 @@ import { randomBytes } from 'node:crypto';
 import { summarize, balanceOf, gstSummary, dayAge, entryTime, billNumber, phoneCode, repeatDays, repeatId, shareToken, contactMobile, ledgerSide, withRunningBalance, takeIncoming, resumeFrom, shiftDay, ulid, monthSummary, daysInMonth, shiftMonth, attendanceId } from '../src/lib/book.js';
 import { bookAttendanceSchema, bookStaffSchema } from '../packages/validation/src/book.js';
 import { bookEntrySchema, bookPartySchema, itemTotal, itemsTotal } from '../packages/validation/src/book.js';
+import { createProductSchema, updateProductSchema } from '../packages/validation/src/catalog.js';
 
 // A day like the paper book: cash and UPI bills and dues collected come in, expenses go out,
 // a credit bill is a sale but no money.
@@ -102,6 +103,12 @@ assert.ok(bookEntrySchema.safeParse({ entryId: supplierId, kind: 'expense', cate
 assert.ok(!bookEntrySchema.safeParse({ entryId: supplierId, kind: 'opening', partyId: supplierId, date: '2026-11-08', amount: 100, updatedAt: new Date().toISOString() }).success, 'starting cash has no party');
 assert.ok(bookPartySchema.safeParse({ partyId: supplierId, name: 'Ramesh Traders', partyType: 'supplier', updatedAt: new Date().toISOString() }).success);
 assert.ok(!bookPartySchema.safeParse({ partyId: supplierId, name: 'X', partyType: 'vendor', updatedAt: new Date().toISOString() }).success);
+// Price levels: a customer billed at dealer prices, and a dealer price no higher than the selling price.
+assert.ok(bookPartySchema.safeParse({ partyId: supplierId, name: 'Sri Sai Agencies', priceLevel: 'dealer', updatedAt: new Date().toISOString() }).success);
+assert.ok(!bookPartySchema.safeParse({ partyId: supplierId, name: 'X', priceLevel: 'vip', updatedAt: new Date().toISOString() }).success);
+assert.ok(createProductSchema.safeParse({ name: 'Urea 45 kg', price: 30000, dealerPrice: 28500, unit: 'bag' }).success);
+assert.ok(!createProductSchema.safeParse({ name: 'Urea 45 kg', price: 30000, dealerPrice: 31000 }).success, 'dealer price above selling price');
+assert.ok(updateProductSchema.safeParse({ dealerPrice: null }).success, 'null clears the dealer price');
 
 // Sync merge: an unsynced later edit on the phone survives; otherwise the server copy wins.
 assert.equal(takeIncoming(null, { updatedAt: 'b' }), true);
@@ -157,7 +164,10 @@ assert.ok(bookEntrySchema.safeParse({ ...withItems, amount: itemsTotal(withItems
 assert.ok(bookEntrySchema.safeParse({ ...withItems, amount: 300000, items: [{ ...saree, productId: id }, cloth] }).success === false, 'amount must match the items');
 assert.ok(!bookEntrySchema.safeParse({ ...withItems, amount: 295125, items: [{ ...saree, qty: 0 }, cloth] }).success, 'qty must be above zero');
 assert.ok(!bookEntrySchema.safeParse({ ...withItems, amount: 250000, items: [{ ...saree, qty: 1.2345 }] }).success, 'at most 3 decimals');
-assert.ok(!bookEntrySchema.safeParse({ ...withItems, amount: 250000, items: [{ ...saree, unit: 'bag' }] }).success, 'unknown unit');
+assert.ok(!bookEntrySchema.safeParse({ ...withItems, amount: 250000, items: [{ ...saree, unit: 'bucket' }] }).success, 'unknown unit');
+for (const unit of ['bag', 'packet', 'bottle', 'qtl']) {
+  assert.ok(bookEntrySchema.safeParse({ ...withItems, amount: 250000, items: [{ ...saree, unit }] }).success, `a fertilizer shop sells by the ${unit}`);
+}
 assert.ok(!bookEntrySchema.safeParse({ ...withItems, amount: 100, items: [] }).success, 'an empty list is not sent');
 assert.ok(!bookEntrySchema.safeParse({ entryId: id, kind: 'expense', category: 'rent', mode: 'cash', date: '2026-11-08', amount: 250000, updatedAt: now, items: [saree] }).success, 'only a bill has items');
 

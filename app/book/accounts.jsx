@@ -12,9 +12,9 @@ import { Alert, Body, Button, Caption, Card, Divider, Heading, Loading, Row, Tou
 import { FilterChips } from '../../src/components/Filters.jsx';
 import { CATEGORY_LABELS, MoneyLine, SectionTitle, isSupplier, useShop } from '../../src/components/book.jsx';
 import { AgriRoute, useAgriBook } from '../../src/components/agri.jsx';
-import { ageing, expiryStatus, gstReturn, monthText, profitAndLoss } from '../../src/lib/agri.js';
+import { ageing, expiryStatus, gstReturn, monthText, profitAndLoss, salesByItem } from '../../src/lib/agri.js';
 import {
-  gstReportCsv, gstReportHtml, outstandingCsv, outstandingHtml, profitCsv, profitHtml, stockCsv, stockHtml,
+  gstReportCsv, gstReportHtml, outstandingCsv, outstandingHtml, profitCsv, profitHtml, salesCsv, salesHtml, stockCsv, stockHtml,
 } from '../../src/lib/agriPrint.js';
 import { daysInMonth, monthOf, shiftMonth } from '../../src/lib/book.js';
 import { msg } from '../../src/lib/i18n.js';
@@ -24,7 +24,7 @@ import { useT } from '../../src/state/locale.jsx';
 import { colors, radius, space } from '../../src/theme.js';
 
 const TABS = [
-  { value: 'gst', label: msg('GST') }, { value: 'pl', label: msg('Profit & loss') },
+  { value: 'gst', label: msg('GST') }, { value: 'sales', label: msg('Sales') }, { value: 'pl', label: msg('Profit & loss') },
   { value: 'stock', label: msg('Stock') }, { value: 'due', label: msg('Outstanding') },
 ];
 const PERIODS = [{ value: 'month', label: msg('Month') }, { value: 'fy', label: msg('Financial year') }];
@@ -67,6 +67,7 @@ function Accounts() {
     const inRange = book.entries.filter((e) => e.date >= from && e.date <= to);
     if (tab === 'gst') return gstReturn(inRange, { parties: book.parties, shopGstin: shop.gstin || null });
     if (tab === 'pl') return profitAndLoss(book.entries, from, to, { parties: book.parties });
+    if (tab === 'sales') return salesByItem(book.entries, from, to, { catalog: book.catalog });
     if (tab === 'due') {
       const byParty = new Map();
       for (const e of book.entries) if (e.partyId) byParty.set(e.partyId, [...(byParty.get(e.partyId) ?? []), e]);
@@ -90,6 +91,7 @@ function Accounts() {
     const files = {
       gst: () => ({ name: `gst-${from}-to-${to}`, html: gstReportHtml({ store: shop, from, to, report }), csv: gstReportCsv({ from, to, report }) }),
       pl: () => ({ name: `profit-loss-${from}-to-${to}`, html: profitHtml({ store: shop, pl: report }), csv: profitCsv({ pl: report }) }),
+      sales: () => ({ name: `item-sales-${from}-to-${to}`, html: salesHtml({ store: shop, sales: report }), csv: salesCsv({ sales: report }) }),
       stock: () => ({ name: `stock-${today}`, html: stockHtml({ store: shop, stock: report, today }), csv: stockCsv({ stock: report, today }) }),
       due: () => ({
         name: `${side === 'supplier' ? 'payables' : 'receivables'}-${today}`,
@@ -114,7 +116,7 @@ function Accounts() {
     }
   };
 
-  const dated = tab === 'gst' || tab === 'pl';
+  const dated = tab === 'gst' || tab === 'pl' || tab === 'sales';
   return (
     <Screen
       footer={(
@@ -150,8 +152,9 @@ function Accounts() {
 
       {!report ? <Loading /> : null}
       {report && tab === 'gst' ? <GstView report={report} registered={Boolean(shop.gstin)} /> : null}
+      {report && tab === 'sales' ? <SalesView sales={report} /> : null}
       {report && tab === 'pl' ? <ProfitView pl={report} /> : null}
-      {report && tab === 'stock' ? <StockView stock={report} today={today} /> : null}
+      {report && tab === 'stock' ? <StockView stock={report} today={today} lowStock={book.lowStock} initial={params.only === 'low' ? 'low' : 'all'} /> : null}
       {report && tab === 'due' ? <DueView rows={report} supplier={side === 'supplier'} /> : null}
 
       {report ? <AdBanner /> : null}
@@ -245,9 +248,9 @@ function ProfitView({ pl }) {
 
 const STATUS_TONE = { expired: { bg: colors.dangerTint, fg: colors.danger }, soon: { bg: colors.warningTint, fg: colors.warning } };
 
-function StockView({ stock, today }) {
+function StockView({ stock, today, lowStock = [], initial = 'all' }) {
   const t = useT();
-  const [only, setOnly] = useState('all');
+  const [only, setOnly] = useState(initial);
   const list = only === 'expiry' ? stock.filter((b) => b.qty > 0 && expiryStatus(b.expiry, today)) : stock;
   const value = stock.reduce((a, b) => a + b.value, 0);
   return (
@@ -255,8 +258,10 @@ function StockView({ stock, today }) {
       <Card style={styles.card}>
         <MoneyLine label={t('Stock value at cost')} amount={value} strong hint={t('{n} batches in stock', { n: stock.filter((b) => b.qty > 0).length })} />
       </Card>
-      <FilterChips options={[{ value: 'all', label: t('All') }, { value: 'expiry', label: t('Expiring or expired') }]} value={only} onChange={setOnly}
-        style={{ marginTop: space.md }} />
+      <FilterChips
+        options={[{ value: 'all', label: t('All') }, { value: 'expiry', label: t('Expiring or expired') }, { value: 'low', label: t('Running low') }]}
+        value={only} onChange={setOnly} style={{ marginTop: space.md }} />
+      {only === 'low' ? <LowStockList alerts={lowStock} /> : (
       <Card padded={false} style={styles.card}>
         {list.length ? list.map((b, i) => {
           const status = b.qty > 0 ? expiryStatus(b.expiry, today) : null;
@@ -282,6 +287,77 @@ function StockView({ stock, today }) {
             </View>
           );
         }) : <Caption style={styles.empty}>{t('No stock yet. Add opening stock or a purchase with batch numbers.')}</Caption>}
+      </Card>
+      )}
+    </>
+  );
+}
+
+/** Products at or below the low-stock level set on each product, to order again. */
+function LowStockList({ alerts }) {
+  const t = useT();
+  return (
+    <>
+      <Card padded={false} style={styles.card}>
+        {alerts.length ? alerts.map((a, i) => (
+          <View key={a.product}>
+            {i ? <Divider /> : null}
+            <View style={styles.row}>
+              <View style={{ flex: 1 }}>
+                <Body numberOfLines={1}>{a.name}</Body>
+                <Caption>{t('Alert at {qty}', { qty: `${a.level} ${a.unit ?? ''}`.trim() })}</Caption>
+              </View>
+              <Body style={{ color: a.qty <= 0 ? colors.danger : colors.warning }}>{`${a.qty} ${a.unit ?? ''}`}</Body>
+            </View>
+          </View>
+        )) : <Caption style={styles.empty}>{t('Nothing is running low.')}</Caption>}
+      </Card>
+      <Caption style={styles.note}>{t('Set the low-stock alert on each product in My products.')}</Caption>
+    </>
+  );
+}
+
+/** What sold, item by item or by company, with the margin over purchase price. */
+function SalesView({ sales }) {
+  const t = useT();
+  const [by, setBy] = useState('item');
+  const rows = by === 'item' ? sales.items : sales.byBrand;
+  return (
+    <>
+      <Card style={styles.card}>
+        <MoneyLine label={t('Sales')} amount={sales.sales} hint={t('Less returns, without GST')} />
+        <MoneyLine label={t('Cost at purchase price')} sign="− " amount={sales.cost} />
+        <Divider style={styles.divider} />
+        <MoneyLine label={sales.profit < 0 ? t('Margin (loss)') : t('Margin')} amount={Math.abs(sales.profit)} strong
+          hint={sales.noCost ? t('{n} items have no purchase price yet and are left out of the margin.', { n: sales.noCost }) : undefined} />
+      </Card>
+      {sales.unlisted ? (
+        <Caption style={styles.note}>{t('{amount} of bills have no items and are not in this list.', { amount: formatMoney(sales.unlisted) })}</Caption>
+      ) : null}
+      <FilterChips options={[{ value: 'item', label: t('By item') }, { value: 'brand', label: t('By company') }]} value={by} onChange={setBy}
+        style={{ marginTop: space.md }} />
+      <Card padded={false} style={styles.card}>
+        {rows.length ? rows.map((r, i) => (
+          <View key={by === 'item' ? r.key : String(r.brand)}>
+            {i ? <Divider /> : null}
+            <View style={styles.row}>
+              <View style={{ flex: 1 }}>
+                <Body numberOfLines={1}>{by === 'item' ? r.name : (r.brand ?? t('No company'))}</Body>
+                <Caption>{by === 'item'
+                  ? [`${r.qty} ${r.unit ?? ''}`.trim(), r.brand].filter(Boolean).join(' · ')
+                  : (r.items === 1 ? t('1 item') : t('{n} items', { n: r.items }))}</Caption>
+              </View>
+              <View style={styles.right}>
+                <Body>{formatMoney(r.sales)}</Body>
+                {r.profit === null || r.profit === undefined ? <Caption>{t('No purchase price')}</Caption> : (
+                  <Caption style={r.profit < 0 ? { color: colors.danger } : null}>
+                    {t('Margin {amount}', { amount: `${r.profit < 0 ? '−' : ''}${formatMoney(Math.abs(r.profit))}` })}
+                  </Caption>
+                )}
+              </View>
+            </View>
+          </View>
+        )) : <Caption style={styles.empty}>{t('No sales in this period.')}</Caption>}
       </Card>
     </>
   );

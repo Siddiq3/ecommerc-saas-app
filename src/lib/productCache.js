@@ -13,7 +13,13 @@ import { withBookTransaction } from './bookStore.js';
 
 // The table and its sku index are created with the book (bookStore.js SCHEMA).
 
-const COLS = ['productId', 'variantId', 'name', 'label', 'sku', 'price', 'unit', 'stockTracked', 'sortOrder'];
+const COLS = ['productId', 'variantId', 'name', 'label', 'sku', 'price', 'unit', 'stockTracked', 'sortOrder', 'brand', 'lowStock', 'dealerPrice'];
+
+/** The company and low-stock level every row of a product shares (null when the product has none). */
+const extras = (product) => ({
+  brand: product.brand || null,
+  lowStock: product.trackInventory === false ? null : (product.lowStockThreshold ?? null),
+});
 export const REFRESH_EVERY_MS = 10 * 60_000;
 
 /** "M / Red" — the same label the bill uses for a size picked from My products. */
@@ -29,6 +35,7 @@ const sizeRow = (product, v) => ({
   unit: product.unit || 'pcs',
   stockTracked: product.trackInventory === false ? 0 : 1,
   sortOrder: v.sortOrder ?? 0,
+  ...extras(product),
 });
 
 /**
@@ -42,6 +49,9 @@ export const rowsForProduct = (product) => {
   return [{
     productId: product.productId, variantId: '', name: product.name, label: '', sku: product.sku ? normalizeItemCode(product.sku) : null,
     price: product.price, unit: product.unit || 'pcs', stockTracked: product.trackInventory === false ? 0 : 1, sortOrder: 0,
+    ...extras(product),
+    // Price level: what a dealer customer is billed. Sizes have their own prices, so only a product without sizes has one.
+    dealerPrice: product.dealerPrice || null,
   }];
 };
 
@@ -148,6 +158,31 @@ export const lineFor = (row) => ({
   productId: row.productId,
   ...(row.variantId ? { variantId: row.variantId } : {}),
 });
+
+/** Products with a dealer price, for billing a dealer customer: productId → { price, dealerPrice }. */
+export const readDealerPrices = async (db) => new Map(
+  (await db.getAllAsync("SELECT productId, price, dealerPrice FROM catalog WHERE variantId = '' AND dealerPrice > 0"))
+    .map((r) => [r.productId, { price: r.price, dealerPrice: r.dealerPrice }]),
+);
+
+/**
+ * Bills lines `from` onwards at a price level: a dealer customer gets each product's dealer price, a retail customer
+ * its selling price. Only a line still at the other level's price changes, so a price the owner typed in stays, and a
+ * line billed by amount is left alone. The same array comes back when nothing changed.
+ */
+export const applyPriceLevel = (items, level, prices, { from = 0 } = {}) => {
+  let changed = false;
+  const next = items.map((it, i) => {
+    if (i < from || !it.productId || it.variantId || it.total !== undefined) return it;
+    const p = prices?.get(it.productId);
+    if (!p) return it;
+    const [was, now] = level === 'dealer' ? [p.price, p.dealerPrice] : [p.dealerPrice, p.price];
+    if (Number(it.price) !== was || was === now) return it;
+    changed = true;
+    return { ...it, price: now };
+  });
+  return changed ? next : items;
+};
 
 /** Adds a line, or one more of it when the same product and size is already on the bill. */
 export const addOrIncrement = (items, line) => {

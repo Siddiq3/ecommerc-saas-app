@@ -352,6 +352,89 @@ export const cropDueDates = (today) => {
   return [{ season: 'kharif', date: next('11-30') }, { season: 'rabi', date: next('04-30') }];
 };
 
+/* ───────────── Low stock ───────────── */
+
+/** The catalogue row's key, the same as itemKey gives a bill line picked from it. */
+const catalogKey = (row) => `p:${row.productId}:${row.variantId ?? ''}`;
+
+/**
+ * Products running low: all their batches together at or below the low-stock level set on the product (the catalogue
+ * copy's `lowStock`; 0 or none turns the alert off). Only products the book has stocked count: one never bought is
+ * not running out. Emptiest first, as a share of its level.
+ */
+export const lowStockAlerts = (stock, catalog = []) => {
+  const levels = new Map(catalog.filter((r) => r.stockTracked !== 0 && Number(r.lowStock) > 0).map((r) => [catalogKey(r), Number(r.lowStock)]));
+  const byProduct = new Map();
+  for (const b of stock) {
+    const level = levels.get(b.product);
+    if (!level) continue;
+    const row = byProduct.get(b.product) ?? { product: b.product, name: b.name, unit: b.unit, qty: 0, level };
+    row.qty = round3(row.qty + b.qty);
+    byProduct.set(b.product, row);
+  }
+  return [...byProduct.values()].filter((r) => r.qty <= r.level).sort((a, b) => a.qty / a.level - b.qty / b.level || a.name.localeCompare(b.name));
+};
+
+/* ───────────── Sales by item and company ───────────── */
+
+/**
+ * What sold in `from`..`to`, item by item, without GST: quantity and sales (less customers' returns, after each
+ * bill's discount), what it cost at the item's latest purchase price up to `to`, and the margin. An item never bought
+ * or opened as stock has no cost (`cost` null) and is left out of the margin total. Bills typed as just an amount
+ * cannot be split by item: their sales are `unlisted`.
+ *
+ * `catalog` (the phone's product copy) gives each product's company, for `byBrand`; typed items have none.
+ */
+export const salesByItem = (entries, from, to, { catalog = [] } = {}) => {
+  const all = live(entries);
+  const brands = new Map(catalog.map((r) => [catalogKey(r), r.brand || null]));
+  const costs = new Map();
+  for (const e of all.filter((x) => INWARD_COST.has(x.kind) && Array.isArray(x.items) && x.date <= to).sort(byDate)) {
+    for (const item of e.items) costs.set(itemKey(item), Math.round((item.price * 100) / (100 + lineRate(item, e))));
+  }
+  const rows = new Map();
+  let unlisted = 0;
+  for (const e of all.filter((x) => (x.kind === 'sale' || x.kind === 'salesReturn') && x.date >= from && x.date <= to).sort(byDate)) {
+    const sign = e.kind === 'sale' ? 1 : -1;
+    if (!Array.isArray(e.items) || !e.items.length) {
+      unlisted += sign * taxLines(e)[0].taxable;
+      continue;
+    }
+    taxLines(e).forEach((line, i) => {
+      const item = e.items[i];
+      const key = itemKey(item);
+      const row = rows.get(key) ?? { key, name: item.name, unit: item.unit, brand: brands.get(key) ?? null, qty: 0, sales: 0 };
+      row.qty = round3(row.qty + sign * line.qty);
+      row.sales += sign * line.taxable;
+      rows.set(key, row);
+    });
+  }
+  const items = [...rows.values()].map((r) => {
+    const unitCost = costs.get(r.key);
+    const cost = unitCost === undefined ? null : Math.round(r.qty * unitCost);
+    return { ...r, cost, profit: cost === null ? null : r.sales - cost };
+  }).sort((a, b) => b.sales - a.sales || a.name.localeCompare(b.name));
+
+  const brandRows = new Map();
+  for (const r of items) {
+    const b = brandRows.get(r.brand) ?? { brand: r.brand, items: 0, sales: 0, cost: 0, profit: 0 };
+    b.items += 1;
+    b.sales += r.sales;
+    if (r.cost !== null) { b.cost += r.cost; b.profit += r.profit; }
+    brandRows.set(r.brand, b);
+  }
+  const costed = items.filter((r) => r.cost !== null);
+  return {
+    from, to, items, unlisted,
+    // Companies by sales; items with no company last.
+    byBrand: [...brandRows.values()].sort((a, b) => (a.brand === null) - (b.brand === null) || b.sales - a.sales),
+    sales: items.reduce((a, r) => a + r.sales, 0),
+    cost: costed.reduce((a, r) => a + r.cost, 0),
+    profit: costed.reduce((a, r) => a + r.profit, 0),
+    noCost: items.length - costed.length,
+  };
+};
+
 /* ───────────── Export ───────────── */
 
 /**

@@ -19,7 +19,7 @@ import { usePlan } from '../../src/state/plan.jsx';
 import { useT } from '../../src/state/locale.jsx';
 import { msg } from '../../src/lib/i18n.js';
 import { BookCard } from '../../src/components/book.jsx';
-import { ExpiryAlertCard, useAgriBook } from '../../src/components/agri.jsx';
+import { ExpiryAlertCard, LowStockCard, useAgriBook } from '../../src/components/agri.jsx';
 import { useAction, useAsync, useRefreshOnFocus } from '../../src/lib/useAsync.js';
 import { pickAndSaveLogo } from '../../src/lib/upload.js';
 import {
@@ -110,7 +110,11 @@ function BooksHome() {
 
       {agri ? <PlanBanner /> : null}
       {agriBook ? (
-        <ExpiryAlertCard stock={agriBook.stock} today={agriBook.today} onOpen={() => router.push({ pathname: '/book/accounts', params: { tab: 'stock' } })} />
+        <>
+          <ExpiryAlertCard stock={agriBook.stock} today={agriBook.today} onOpen={() => router.push({ pathname: '/book/accounts', params: { tab: 'stock' } })} />
+          <LowStockCard alerts={agriBook.lowStock}
+            onOpen={() => router.push({ pathname: '/book/accounts', params: { tab: 'stock', only: 'low' } })} />
+        </>
       ) : null}
 
       <BookCard

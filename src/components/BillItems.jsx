@@ -34,6 +34,10 @@ export const UNIT_LABELS = {
   set: msg('Set'),
   dozen: msg('Dozen'),
   box: msg('Box'),
+  bag: msg('Bag'),
+  packet: msg('Packet'),
+  bottle: msg('Bottle'),
+  qtl: msg('Quintal'),
 };
 
 const priceField = rupeesText('Price');
@@ -49,6 +53,11 @@ export const QUICK_QTY = {
   m: [['0.5', '½'], ['1', '1'], ['1.25', '1¼'], ['1.6', '1.6'], ['2', '2'], ['2.5', '2½']],
   g: [['100', '100'], ['250', '250'], ['500', '500']],
   ml: [['100', '100'], ['250', '250'], ['500', '500']],
+  // Fertilizer goes by the bag (sometimes a half bag), seed by the packet, pesticide by the bottle.
+  bag: [['0.5', '½'], ['1', '1'], ['2', '2'], ['5', '5'], ['10', '10']],
+  packet: [['1', '1'], ['2', '2'], ['5', '5'], ['10', '10']],
+  bottle: [['1', '1'], ['2', '2'], ['5', '5']],
+  qtl: [['0.5', '½'], ['1', '1'], ['2', '2'], ['5', '5']],
 };
 /** A part of a litre or kg also in ml or grams: 0.25 litre reads "= 250 ml". */
 const SMALLER = { l: 'ml', kg: 'g' };

@@ -173,7 +173,7 @@ export const useShop = () => {
   return full ?? business ?? {};
 };
 
-const PARTY_FIELDS = ['partyId', 'name', 'mobile', 'partyType', 'dueDate', 'shareToken', 'village', 'gstin', 'interestRate', 'note'];
+const PARTY_FIELDS = ['partyId', 'name', 'mobile', 'partyType', 'dueDate', 'shareToken', 'village', 'gstin', 'interestRate', 'priceLevel', 'note'];
 /** The party as the sync wants it, with `changes` applied; a change to undefined clears a field. */
 export const partyRecord = (party, changes = {}) => {
   const next = { ...Object.fromEntries(PARTY_FIELDS.map((k) => [k, party[k] ?? undefined])), ...changes };

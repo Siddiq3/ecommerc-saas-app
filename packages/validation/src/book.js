@@ -43,6 +43,9 @@ const syncStamp = isoDateTime.transform((v, ctx) => {
  * money out of the day and off what the shop owes them.
  */
 export const BOOK_PARTY_TYPES = ['customer', 'supplier'];
+
+/** Which price a customer is billed at: the product's selling price, or its dealer (wholesale) price. */
+export const PRICE_LEVELS = ['retail', 'dealer'];
 /** GST slabs a counter bill can carry. Bill prices include the tax; the bill only shows the split. */
 export const BOOK_GST_RATES = [0, 5, 12, 18, 28];
 
@@ -70,8 +73,11 @@ export const BOOK_ENTRY_KINDS = ['sale', 'expense', 'collection', 'opening', 'du
 export const BOOK_PAY_MODES = ['cash', 'upi', 'credit'];
 export const BOOK_EXPENSE_CATEGORIES = ['chit', 'dealer', 'rent', 'salary', 'bills', 'other'];
 export const BOOK_SYNC_MAX = 100;
-/** How an item on a bill is counted: pieces, length (cloth), weight, volume or packs. */
-export const BOOK_UNITS = ['pcs', 'm', 'kg', 'g', 'l', 'ml', 'pair', 'set', 'dozen', 'box'];
+/**
+ * How an item on a bill is counted: pieces, length (cloth), weight, volume or packs. A fertilizer shop also sells by
+ * the bag (urea, DAP), the packet (seeds), the bottle (pesticide) and the quintal (100 kg).
+ */
+export const BOOK_UNITS = ['pcs', 'm', 'kg', 'g', 'l', 'ml', 'pair', 'set', 'dozen', 'box', 'bag', 'packet', 'bottle', 'qtl'];
 export const BOOK_ITEMS_MAX = 50;
 export const BOOK_QTY_MAX = 100_000;
 
@@ -201,6 +207,8 @@ export const bookPartySchema = z
     village: shortText(1, 60, 'Village').optional(),
     gstin: gstinNumber.optional(),
     interestRate: interestRate.optional(),
+    // A customer billed at dealer prices (a sub-dealer, a wholesale buyer); absent is retail.
+    priceLevel: z.enum(PRICE_LEVELS).optional(),
     // Present while the customer's ledger link is on; removing it turns the link off.
     shareToken: bookShareToken.optional(),
     note,

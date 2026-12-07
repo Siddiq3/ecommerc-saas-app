@@ -48,6 +48,7 @@ import { DietPicker } from './DietMark.jsx';
 
 const priceField = rupeesText('Price');
 const mrpField = rupeesText('MRP');
+const dealerField = rupeesText('Dealer price');
 const stockField = wholeNumberText({ label: 'Stock' });
 const thresholdField = wholeNumberText({ label: 'Warning level', max: 10_000 });
 
@@ -133,6 +134,8 @@ export const ProductForm = ({ businessId, initial, categories = [], onSubmit, su
   const [description, setDescription] = useState(initial?.description ?? '');
   const [price, setPrice] = useState(initial?.price ? String(toMajor(initial.price)) : '');
   const [mrp, setMrp] = useState(initial?.mrp ? String(toMajor(initial.mrp)) : '');
+  // Price level: what a customer marked as a dealer (a sub-dealer, a wholesale buyer) is billed at the counter.
+  const [dealerPrice, setDealerPrice] = useState(initial?.dealerPrice ? String(toMajor(initial.dealerPrice)) : '');
   const [sku, setSku] = useState(initial?.sku ?? '');
   const [scanningSku, setScanningSku] = useState(false);
   // A counter-only shop (no website): no photos, visibility or featured.
@@ -140,6 +143,8 @@ export const ProductForm = ({ businessId, initial, categories = [], onSubmit, su
   const { db: bookDb } = useBook() ?? {};
   const [gstRate, setGstRate] = useState(initial?.gstRate ?? null);
   const [hsn, setHsn] = useState(initial?.hsn ?? '');
+  // The company that makes it (IFFCO, Bayer, Coromandel): for a fertilizer shop's company-wise sales report.
+  const [brand, setBrand] = useState(initial?.brand ?? '');
   // Per piece, or loose: coconut oil at ₹300 a litre, shirt cloth at ₹150 a metre. The bill then takes ½ litre or 1.6 m.
   const [unit, setUnit] = useState(initial?.unit ?? 'pcs');
   const [stock, setStock] = useState(String(initial?.stock ?? 0));
@@ -208,7 +213,12 @@ export const ProductForm = ({ businessId, initial, categories = [], onSubmit, su
     if (gstRate !== null) payload.gstRate = gstRate;
     if (hsn.trim() || initial?.hsn) payload.hsn = hsn.trim();
     if (!restaurant && (unit !== 'pcs' || initial?.unit)) payload.unit = unit;
+    if (!restaurant && brand.trim()) payload.brand = brand.trim();
     if (mrp.trim()) payload.mrp = parseInto(mrpField, mrp, 'mrp', textErrors);
+    // Products with sizes have a price per size, so no single dealer price. Blank clears it on an edit.
+    if (!restaurant && !(hasVariants && variantRows.length) && dealerPrice.trim()) {
+      payload.dealerPrice = parseInto(dealerField, dealerPrice, 'dealerPrice', textErrors);
+    } else if (initial?.dealerPrice) payload.dealerPrice = null;
     if (restaurant) {
       if (!diet) textErrors.diet = t('Choose Veg, Non-veg or Egg');
       else payload.diet = diet;
@@ -399,6 +409,19 @@ export const ProductForm = ({ businessId, initial, categories = [], onSubmit, su
             error={fieldErrors.mrp}
           />)}
         </Row>
+        {restaurant || hasVariants ? null : (
+          <Field
+            label={t('Dealer price (optional)')}
+            value={dealerPrice}
+            onChangeText={edit(setDealerPrice, 'dealerPrice')}
+            placeholder="0"
+            keyboardType="decimal-pad"
+            prefix="₹"
+            containerStyle={{ marginTop: space.lg, marginBottom: 0 }}
+            hint={t('Billed to customers you mark as dealers. Not shown online.')}
+            error={fieldErrors.dealerPrice}
+          />
+        )}
         {restaurant ? null : (
           <>
             <Caption style={{ marginTop: space.lg, marginBottom: space.xs }}>{t('Sold by')}</Caption>
@@ -406,6 +429,16 @@ export const ProductForm = ({ businessId, initial, categories = [], onSubmit, su
             <Caption style={{ marginTop: space.xs, color: colors.ink500 }}>
               {t('Pieces, or loose by litre, kg or metre. At billing, pick ½ or ¼ and the total is worked out.')}
             </Caption>
+            <Field
+              label={t('Company / brand (optional)')}
+              value={brand}
+              onChangeText={edit(setBrand, 'brand')}
+              placeholder="IFFCO"
+              maxLength={80}
+              containerStyle={{ marginTop: space.lg, marginBottom: 0 }}
+              hint={t('For company-wise sales reports.')}
+              error={fieldErrors.brand}
+            />
           </>
         )}
       </FormSection>

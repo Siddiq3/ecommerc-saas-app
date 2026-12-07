@@ -57,6 +57,7 @@ export default function KhataParty() {
   const [village, setVillage] = useState('');
   const [gstin, setGstin] = useState('');
   const [interest, setInterest] = useState('');
+  const [priceLevel, setPriceLevel] = useState('retail');
   const [errors, setErrors] = useState({});
   const [sharing, setSharing] = useState(false);
   const [pickingDate, setPickingDate] = useState(false);
@@ -68,7 +69,8 @@ export default function KhataParty() {
       <Touchable
         onPress={() => {
           setName(party.name); setMobile(party.mobile ?? ''); setVillage(party.village ?? ''); setGstin(party.gstin ?? '');
-          setInterest(party.interestRate ? String(party.interestRate) : ''); setErrors({}); setEditing(true);
+          setInterest(party.interestRate ? String(party.interestRate) : ''); setPriceLevel(party.priceLevel === 'dealer' ? 'dealer' : 'retail');
+          setErrors({}); setEditing(true);
         }}
         style={styles.barTitle}
         accessibilityRole="button"
@@ -94,6 +96,7 @@ export default function KhataParty() {
     if (rate !== undefined && !Number.isFinite(rate)) { setErrors({ interestRate: t('Enter interest like 1 or 1.5') }); return; }
     const result = bookPartySchema.safeParse(partyRecord(party, {
       name, mobile: mobile.trim() || undefined,
+      ...(isSupplier(party) ? {} : { priceLevel: priceLevel === 'dealer' ? 'dealer' : undefined }),
       ...(agri ? { village: village.trim() || undefined, gstin: gstin.trim() || undefined, interestRate: rate } : {}),
     }));
     if (!result.success) { setErrors(Object.fromEntries(result.error.issues.map((i) => [i.path[0], i.message]))); return; }
@@ -370,6 +373,13 @@ export default function KhataParty() {
             )}
           </>
         ) : null}
+        {supplier ? null : (
+          <>
+            <Caption>{t('Bill at')}</Caption>
+            <FilterChips options={[{ value: 'retail', label: t('Selling price') }, { value: 'dealer', label: t('Dealer price') }]}
+              value={priceLevel} onChange={setPriceLevel} style={{ marginTop: space.xs, marginBottom: space.md }} />
+          </>
+        )}
         <Button title={t('Save')} loading={saving} onPress={() => saveEdit().catch(() => undefined)} />
         {party.dueDate ? <Button title={t('Clear due date')} variant="ghost" disabled={saving} onPress={() => { setDueDate(null); setEditing(false); }} /> : null}
         {party.shareToken ? <Button title={t('Turn off ledger link')} variant="ghost" disabled={saving} onPress={turnOffLink} /> : null}
