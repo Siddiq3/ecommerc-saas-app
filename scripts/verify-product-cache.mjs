@@ -2,7 +2,8 @@ import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
 import { SCHEMA } from '../src/lib/bookStore.js';
 import {
-  addOrIncrement, cacheProduct, cooldown, findByCode, lineFor, lookupCode, refreshCatalog, rowsFromCatalog, suggest, uncacheProduct,
+  addOrIncrement, applyPriceLevel, cacheProduct, cooldown, findByCode, lineFor, lookupCode, readDealerPrices, refreshCatalog, rowsFromCatalog,
+  suggest, uncacheProduct,
 } from '../src/lib/productCache.js';
 import { code128Pattern, labelsHtml, scanCardHtml } from '../src/lib/labels.js';
 import { visibilityFields } from '../src/lib/productSettings.js';
@@ -118,6 +119,25 @@ assert.equal(await findByCode(db, '8901234567890'), null, 'a changed code is gon
 assert.equal((await findByCode(db, 'TUM-BIG')).price, 12900);
 await uncacheProduct(db, T);
 assert.equal(await findByCode(db, 'TUM-BIG'), null, 'a deleted product is gone');
+
+/* ───────────── price levels: dealer prices for dealer customers ───────────── */
+
+const U = 'P4UREA0000000000000000000';
+await cacheProduct(db, { productId: U, name: 'Urea 45 kg', price: 30000, dealerPrice: 28500, unit: 'bag', sku: 'URE-001' });
+await cacheProduct(db, { ...feed[0], dealerPrice: 40000, variants: feed.slice(1, 3) });
+const prices = await readDealerPrices(db);
+assert.deepEqual([...prices.entries()], [[U, { price: 30000, dealerPrice: 28500 }]], 'only products without sizes have a dealer price');
+const urea = { name: 'Urea 45 kg', qty: 2, unit: 'bag', price: 30000, productId: U };
+const neemOil = { name: 'Neem oil', qty: 1, unit: 'bottle', price: 25000 };
+const dealerBill = applyPriceLevel([urea, neemOil], 'dealer', prices);
+assert.deepEqual(dealerBill.map((i) => i.price), [28500, 25000], 'catalog line at dealer price; typed line untouched');
+assert.deepEqual(applyPriceLevel(dealerBill, 'retail', prices).map((i) => i.price), [30000, 25000], 'back to the selling price');
+const handPriced = [{ ...urea, price: 29000 }];
+assert.equal(applyPriceLevel(handPriced, 'dealer', prices), handPriced, 'a price typed by hand stays (same array back)');
+assert.equal(applyPriceLevel([{ ...urea, total: 60000 }], 'dealer', prices)[0].price, 30000, 'a line billed by amount stays');
+assert.deepEqual(applyPriceLevel([urea, urea], 'dealer', prices, { from: 1 }).map((i) => i.price), [30000, 28500], 'only new lines');
+await cacheProduct(db, { productId: U, name: 'Urea 45 kg', price: 30000, unit: 'bag', sku: 'URE-001' });
+assert.equal((await readDealerPrices(db)).size, 0, 'a cleared dealer price is gone');
 
 /* ───────────── labels and scan card ───────────── */
 

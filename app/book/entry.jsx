@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Alert as RNAlert, Image, Platform, StyleSheet, View } from 'react-native';
 import DateTimePicker from '@react-native-community/datetimepicker';
 import { useLocalSearchParams, useNavigation, useRouter } from 'expo-router';
@@ -16,7 +16,7 @@ import { useAgriBook } from '../../src/components/agri.jsx';
 import { fillAgriLines } from '../../src/lib/agri.js';
 import { usePlan } from '../../src/state/plan.jsx';
 import { Scanner } from '../../src/components/Scanner.jsx';
-import { addOrIncrement } from '../../src/lib/productCache.js';
+import { addOrIncrement, applyPriceLevel, readDealerPrices } from '../../src/lib/productCache.js';
 import { Sheet } from '../../src/components/Sheet.jsx';
 import { dayKey, ledgerSide } from '../../src/lib/book.js';
 import { msg } from '../../src/lib/i18n.js';
@@ -102,6 +102,23 @@ export default function BookEntry() {
   // Fixed for the life of the form: if a save fails after writing, trying again updates the
   // same records instead of adding the bill (or its part payment) a second time.
   const [ids] = useState(() => ({ entry: newBookId(), payment: newBookId() }));
+
+  // Price level: a customer marked as a dealer is billed each product's dealer price. Lines are repriced when the
+  // customer changes, and each new line as it is added; a price changed by hand afterwards stays. New bills only.
+  const priceLevel = useBookQuery(
+    (db) => (party?.partyId ? db.getFirstAsync('SELECT priceLevel FROM parties WHERE partyId = ?', [party.partyId]) : Promise.resolve(null)),
+    [party?.partyId],
+  )?.priceLevel === 'dealer' ? 'dealer' : 'retail';
+  const dealerPrices = useBookQuery((db) => readDealerPrices(db));
+  const priced = useRef({ level: 'retail', count: 0 });
+  useEffect(() => {
+    if (params.entryId || !dealerPrices?.size || !['sale', 'salesReturn'].includes(kind)) return;
+    const was = priced.current;
+    priced.current = { level: priceLevel, count: items.length };
+    if (was.level === priceLevel && items.length <= was.count) return;
+    setItems((list) => applyPriceLevel(list, priceLevel, dealerPrices, { from: was.level === priceLevel ? was.count : 0 }));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [priceLevel, items.length, dealerPrices, kind]);
 
   // Editing: load the entry, its party and its receipt photo.
   useEffect(() => {
@@ -391,6 +408,9 @@ export default function BookEntry() {
           onPress={() => setPicking(true)}
           error={errors.partyId}
         />
+      ) : null}
+      {showParty && !simple && priceLevel === 'dealer' && pickType !== 'supplier' ? (
+        <Caption style={{ marginTop: -space.sm, marginBottom: space.md }}>{t('Billed at dealer prices')}</Caption>
       ) : null}
 
       <Field label={t('Note (optional)')} value={note} onChangeText={setNote} maxLength={200} />

@@ -46,6 +46,11 @@ const productFields = {
   summary: optionalProse(200, { multiline: false, label: 'Summary' }),
   price: money.refine((v) => v > 0, 'Set a price above zero'),
   mrp: money.optional(),
+  /**
+   * Price level: the rate for a dealer or wholesale customer (a sub-dealer buying 50 bags), billed instead of `price`
+   * to customers marked as dealers. Never shown in the online store. Not for products with sizes. null clears it.
+   */
+  dealerPrice: money.refine((v) => v > 0, 'Set a dealer price above zero').nullable().optional(),
   sku: sku.optional(),
   categoryId: objectId.nullable().optional(),
   tags: z.array(tag).max(20).default([]),
@@ -79,6 +84,9 @@ const productFields = {
 const checkPricing = (data, ctx) => {
   if (data.mrp !== undefined && data.mrp > 0 && data.price !== undefined && data.mrp < data.price) {
     ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['mrp'], message: 'MRP cannot be lower than the selling price' });
+  }
+  if (data.dealerPrice && data.price !== undefined && data.dealerPrice > data.price) {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['dealerPrice'], message: 'Dealer price cannot be more than the selling price' });
   }
   if (Array.isArray(data.variants) && data.variants.length > 0) {
     const seen = new Set();

@@ -351,3 +351,15 @@ catalog feed has no company or low-stock level (the app then shows no low-stock 
 Not added, and why: e-invoice and e-way bills (only above ₹5 crore turnover or for goods moved over ₹50,000, rare for
 a village shop), multiple godowns, cheque and bank reconciliation, and a separate bill of supply for composition
 dealers. Credit limits per farmer would need a new khata field on the server.
+
+### Price levels: dealer price
+
+Like Tally's price levels, for the common case of a farmer rate and a sub-dealer rate:
+
+- A product (without sizes) can have an optional **dealer price** (`dealerPrice`, no higher than the selling price;
+  `null` clears it). It is never sent to the online store; the catalog feed carries it for the phone.
+- A customer can be set to **Bill at: Dealer price** in their khata settings (`priceLevel: 'dealer'` on the party).
+- On a new sale or sales return, choosing a dealer customer reprices every line picked from My products to its dealer
+  price (and back when the customer changes). Each line added afterwards gets the dealer price too. A price typed by
+  hand, a line billed by amount, typed items and products with sizes are left alone. Editing an old bill never
+  reprices it. (`applyPriceLevel` and `readDealerPrices` in `src/lib/productCache.js`.)
