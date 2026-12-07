@@ -13,7 +13,13 @@ import { withBookTransaction } from './bookStore.js';
 
 // The table and its sku index are created with the book (bookStore.js SCHEMA).
 
-const COLS = ['productId', 'variantId', 'name', 'label', 'sku', 'price', 'unit', 'stockTracked', 'sortOrder'];
+const COLS = ['productId', 'variantId', 'name', 'label', 'sku', 'price', 'unit', 'stockTracked', 'sortOrder', 'brand', 'lowStock'];
+
+/** The company and low-stock level every row of a product shares (null when the product has none). */
+const extras = (product) => ({
+  brand: product.brand || null,
+  lowStock: product.trackInventory === false ? null : (product.lowStockThreshold ?? null),
+});
 export const REFRESH_EVERY_MS = 10 * 60_000;
 
 /** "M / Red" — the same label the bill uses for a size picked from My products. */
@@ -29,6 +35,7 @@ const sizeRow = (product, v) => ({
   unit: product.unit || 'pcs',
   stockTracked: product.trackInventory === false ? 0 : 1,
   sortOrder: v.sortOrder ?? 0,
+  ...extras(product),
 });
 
 /**
@@ -42,6 +49,7 @@ export const rowsForProduct = (product) => {
   return [{
     productId: product.productId, variantId: '', name: product.name, label: '', sku: product.sku ? normalizeItemCode(product.sku) : null,
     price: product.price, unit: product.unit || 'pcs', stockTracked: product.trackInventory === false ? 0 : 1, sortOrder: 0,
+    ...extras(product),
   }];
 };
 

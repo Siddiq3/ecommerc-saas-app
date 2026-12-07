@@ -323,3 +323,31 @@ sharing, no Live/Hidden pill, Hide button or Orders count, and no "Hidden" filte
 Online visibility never decides what the counter can sell: a product or size hidden from the store is still in My
 products, item codes, the scanner, labels and the scan card, and its stock still comes off the shared count. The
 storefront keeps hiding it. The bill book has a **Products & barcodes** link to the Products tab.
+
+## Fertilizer shop: Tally gaps closed (7 December 2026)
+
+Checked the fertilizer version against what TallyPrime offers a trader. Already in the app: GST bills with per-line
+HSN and slab, CGST/SGST or IGST, batches with manufacture and expiry months (soonest expiry sold first, expired never
+offered), licences on every bill, GSTR-1 tables and the 3B summary, profit and loss with stock at cost, receivables and
+payables by age, crop-season due dates with interest, and PDF/Excel export. Added here:
+
+- **Units a fertilizer shop sells in**: `bag`, `packet`, `bottle` and `qtl` (quintal) join `BOOK_UNITS`, with ½, 1, 2, 5,
+  10 quick quantities. Supplier invoices read "bags", "pkt", "btl" and "quintal" as these units.
+- **Low-stock alert**: the product's existing low-stock level (`lowStockThreshold`, default 5) against all its batches
+  together. A card on the home screen and a **Running low** filter in Stock. Only products the book has stocked count;
+  level 0 turns it off (`lowStockAlerts` in `src/lib/agri.js`).
+- **Item-wise and company-wise sales**: a **Sales** tab in GST & accounts, by month or financial year: quantity and
+  sales less returns without GST, cost at each item's latest purchase price, and the margin; grouped by item or by
+  company. Items never bought have no cost and are left out of the margin; bills typed as an amount are counted apart.
+  PDF and Excel like the other reports (`salesByItem`, `salesHtml`, `salesCsv`).
+- **Company on a product**: an optional **Company / brand** field in the product form (the existing `brand`).
+
+The catalog feed now also sends each product's `brand` and `lowStockThreshold`, and the phone's `catalog` table gets
+`brand` and `lowStock` columns (added on open for existing books, filled at the next catalog refresh).
+
+**Deploy order.** Deploy the backend first: an older backend refuses bills and products with the new units, and its
+catalog feed has no company or low-stock level (the app then shows no low-stock card and "No company").
+
+Not added, and why: e-invoice and e-way bills (only above ₹5 crore turnover or for goods moved over ₹50,000, rare for
+a village shop), multiple godowns, cheque and bank reconciliation, and a separate bill of supply for composition
+dealers. Credit limits per farmer would need a new khata field on the server.

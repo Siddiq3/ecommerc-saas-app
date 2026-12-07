@@ -6,7 +6,8 @@ import assert from 'node:assert/strict';
 import { bookEntrySchema } from '@storeflick/validation';
 import {
   ageing, batchStock, batchesFor, cropDueDates, csvCell, expiryAlerts, expiryStatus, gstReturn, interestDue, interestNote,
-  fillAgriLines, isInterState, lastDetailsFor, monthText, parseMonth, profitAndLoss, splitTax, stockValue, taxLines, toCsv,
+  fillAgriLines, isInterState, lastDetailsFor, lowStockAlerts, monthText, parseMonth, profitAndLoss, salesByItem, splitTax, stockValue,
+  taxLines, toCsv,
 } from '../src/lib/agri.js';
 
 let n = 0;
@@ -157,5 +158,36 @@ const typed = fillAgriLines([{ ...dapA, batch: 'A1', gstRate: 0 }], { kind: 'sal
 assert.deepEqual([typed[0].batch, typed[0].gstRate], ['A1', 0], 'what the owner chose stays');
 assert.equal(fillAgriLines([{ name: 'New', qty: 1, unit: 'pcs', price: 1 }], { kind: 'purchase', stock, today: '2026-12-01', last: () => ({}) })[0].batch, undefined,
   'a purchase brings its own batch in');
+
+/* Low stock: a product's batches together, against the level set on the product. */
+const catalog = [{ productId: dapA.productId, variantId: '', name: 'DAP 50 kg', unit: 'bag', stockTracked: 1, brand: 'IFFCO', lowStock: 15 }];
+assert.deepEqual(lowStockAlerts(stock, catalog).map((a) => [a.name, a.qty, a.level]), [['DAP 50 kg', 12, 15]], '10 + 5 − 3 = 12 bags, alert at 15');
+assert.deepEqual(lowStockAlerts(stock, [{ ...catalog[0], lowStock: 10 }]), [], 'above its level');
+assert.deepEqual(lowStockAlerts(stock, [{ ...catalog[0], lowStock: 0 }]), [], 'level 0 turns it off');
+assert.deepEqual(lowStockAlerts(stock, [{ ...catalog[0], stockTracked: 0 }]), [], 'stock not tracked');
+assert.deepEqual(lowStockAlerts(stock, []), [], 'typed items and unknown products have no level');
+
+/* Sales by item and company: less returns, without GST, margin over the latest purchase price. */
+const neem = line({ name: 'Neem oil', qty: 2, unit: 'bottle', price: 25_000, gstRate: 18 });
+const returned = entry({ kind: 'salesReturn', mode: 'cash', date: '2026-11-20', amount: 140_000, items: [{ ...dapB, qty: 1, price: 140_000 }] });
+const neemSale = entry({ kind: 'sale', mode: 'cash', date: '2026-11-21', amount: 50_000, items: [neem] });
+const loose = entry({ kind: 'sale', mode: 'cash', date: '2026-11-22', amount: 10_000 });
+const late = entry({ kind: 'sale', mode: 'cash', date: '2026-12-02', amount: 140_000, items: [{ ...dapB, qty: 1, price: 140_000 }] });
+const sales = salesByItem([...book, returned, neemSale, loose, late], '2026-11-01', '2026-11-30', { catalog });
+const dap = sales.items.find((r) => r.name === 'DAP 50 kg');
+const taxable = (e) => taxLines(e)[0].taxable;
+assert.equal(dap.qty, 2, '3 sold, 1 brought back; December not counted');
+assert.equal(dap.sales, taxable(book[2]) - taxable(returned));
+assert.equal(dap.cost, 2 * 120_000, 'latest purchase ₹1,260 incl. 5% = ₹1,200 a bag');
+assert.equal(dap.profit, dap.sales - dap.cost);
+assert.equal(dap.brand, 'IFFCO');
+const neemRow = sales.items.find((r) => r.name === 'Neem oil');
+assert.deepEqual([neemRow.cost, neemRow.profit, neemRow.brand], [null, null, null], 'never bought: no cost, no company');
+assert.equal(sales.noCost, 1);
+assert.equal(sales.unlisted, 10_000, 'a bill typed as an amount is counted apart');
+assert.equal(sales.sales, dap.sales + neemRow.sales);
+assert.equal(sales.profit, dap.profit, 'the margin leaves out items with no cost');
+assert.deepEqual(sales.byBrand.map((b) => [b.brand, b.items]), [['IFFCO', 1], [null, 1]], 'companies first, no company last');
+assert.equal(salesByItem([], '2026-11-01', '2026-11-30').items.length, 0);
 
 console.log('verify-agri: ok');

@@ -70,8 +70,11 @@ export const BOOK_ENTRY_KINDS = ['sale', 'expense', 'collection', 'opening', 'du
 export const BOOK_PAY_MODES = ['cash', 'upi', 'credit'];
 export const BOOK_EXPENSE_CATEGORIES = ['chit', 'dealer', 'rent', 'salary', 'bills', 'other'];
 export const BOOK_SYNC_MAX = 100;
-/** How an item on a bill is counted: pieces, length (cloth), weight, volume or packs. */
-export const BOOK_UNITS = ['pcs', 'm', 'kg', 'g', 'l', 'ml', 'pair', 'set', 'dozen', 'box'];
+/**
+ * How an item on a bill is counted: pieces, length (cloth), weight, volume or packs. A fertilizer shop also sells by
+ * the bag (urea, DAP), the packet (seeds), the bottle (pesticide) and the quintal (100 kg).
+ */
+export const BOOK_UNITS = ['pcs', 'm', 'kg', 'g', 'l', 'ml', 'pair', 'set', 'dozen', 'box', 'bag', 'packet', 'bottle', 'qtl'];
 export const BOOK_ITEMS_MAX = 50;
 export const BOOK_QTY_MAX = 100_000;
 

@@ -180,5 +180,7 @@ export const searchEntries = async (db, query) => {
 export const readWholeBook = async (db) => {
   const entries = (await db.getAllAsync('SELECT * FROM entries WHERE deleted = 0 ORDER BY date, entryId')).map(decodeRow);
   const parties = await db.getAllAsync('SELECT * FROM parties WHERE deleted = 0');
-  return { entries, parties: new Map(parties.map((p) => [p.partyId, p])) };
+  // The products' companies and low-stock levels, for the low-stock card and the company-wise sales report.
+  const catalog = await db.getAllAsync('SELECT productId, variantId, name, unit, stockTracked, brand, lowStock FROM catalog');
+  return { entries, parties: new Map(parties.map((p) => [p.partyId, p])), catalog };
 };

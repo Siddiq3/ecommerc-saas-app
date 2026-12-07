@@ -173,6 +173,38 @@ export const profitCsv = ({ pl }) => toCsv([
   ['Net profit (Rs)', rupees(pl.netProfit)],
 ]);
 
+const signed = (paise) => (paise < 0 ? `−${money(-paise)}` : money(paise));
+const marginCell = (r) => (r.profit === null ? '—' : signed(r.profit));
+
+/** Sales by item and by company, with the margin over purchase price (salesByItem's result). */
+export const salesHtml = ({ store, sales }) => page(`
+  ${shopHead(store, 'ITEM-WISE SALES', `<div>${range(sales.from, sales.to)}</div>`)}
+  <table class="totals" style="margin-left:0;width:100%">
+    ${line('Sales (less returns, without GST)', sales.sales)}
+    ${line('Cost at purchase price', sales.cost)}
+    ${line(sales.profit < 0 ? 'Margin (loss)' : 'Margin', Math.abs(sales.profit), 'grand')}
+  </table>
+  <h2>By company</h2>
+  <table><thead><tr><th>Company</th><th class="r">Items</th><th class="r">Sales ₹</th><th class="r">Cost ₹</th><th class="r">Margin ₹</th></tr></thead>
+    <tbody>${sales.byBrand.map((b) => `<tr><td>${esc(b.brand ?? 'No company')}</td><td class="r">${b.items}</td><td class="r">${money(b.sales)}</td>
+      <td class="r">${money(b.cost)}</td><td class="r">${signed(b.profit)}</td></tr>`).join('')}</tbody></table>
+  <h2>By item</h2>
+  <table><thead><tr><th>Item</th><th>Company</th><th class="r">Qty</th><th class="r">Sales ₹</th><th class="r">Cost ₹</th><th class="r">Margin ₹</th></tr></thead>
+    <tbody>${sales.items.map((r) => `<tr><td>${esc(r.name)}</td><td>${esc(r.brand ?? '')}</td><td class="r">${esc(String(r.qty))} ${esc(r.unit ?? '')}</td>
+      <td class="r">${money(r.sales)}</td><td class="r">${r.cost === null ? '—' : money(r.cost)}</td><td class="r">${marginCell(r)}</td></tr>`).join('')}</tbody></table>
+  <div class="muted" style="margin-top:16px">Cost is each item's latest purchase price without GST.${sales.noCost ? ` ${sales.noCost} items have no purchase price and are left out of the margin.` : ''}${sales.unlisted ? ` Bills without items (₹${money(sales.unlisted)}) are not in this list.` : ''}</div>`);
+
+export const salesCsv = ({ sales }) => toCsv([
+  ['Item-wise sales', sales.from, sales.to],
+  ['Item', 'Company', 'Qty', 'Unit', 'Sales (Rs)', 'Cost (Rs)', 'Margin (Rs)'],
+  ...sales.items.map((r) => [r.name, r.brand ?? '', r.qty, r.unit ?? '', rupees(r.sales), r.cost === null ? '' : rupees(r.cost), r.profit === null ? '' : rupees(r.profit)]),
+  [],
+  ['Company', 'Items', 'Sales (Rs)', 'Cost (Rs)', 'Margin (Rs)'],
+  ...sales.byBrand.map((b) => [b.brand ?? 'No company', b.items, rupees(b.sales), rupees(b.cost), rupees(b.profit)]),
+  [],
+  ['Bills without items (Rs)', rupees(sales.unlisted)],
+]);
+
 const STATUS = { expired: 'EXPIRED', soon: 'Expires soon' };
 
 /** Stock on hand by batch, with expiry, at cost (batchStock's result). */

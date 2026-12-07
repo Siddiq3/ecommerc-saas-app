@@ -3,8 +3,10 @@
  * slab split CGST/SGST or IGST, every book value escaped in HTML, and CSV cells that cannot run as formulas.
  */
 import assert from 'node:assert/strict';
-import { agriBillHtml, gstReportCsv, gstReportHtml, licenceLines, outstandingCsv, profitHtml, stockCsv, stockHtml } from '../src/lib/agriPrint.js';
-import { batchStock, gstReturn, profitAndLoss } from '../src/lib/agri.js';
+import {
+  agriBillHtml, gstReportCsv, gstReportHtml, licenceLines, outstandingCsv, profitHtml, salesCsv, salesHtml, stockCsv, stockHtml,
+} from '../src/lib/agriPrint.js';
+import { batchStock, gstReturn, profitAndLoss, salesByItem } from '../src/lib/agri.js';
 
 const store = {
   name: 'Sri Rama Fertilizers', gstin: '36ABCDE1234F1Z5', contact: { phone: '9876543210', city: 'Siddipet' },
@@ -44,5 +46,11 @@ assert.ok(stockHtml({ store, stock, today: '2026-12-01' }).includes('Stock value
 assert.ok(!stockHtml({ store, stock, today: '2026-12-01' }).includes('<img'));
 assert.ok(profitHtml({ store, pl: profitAndLoss([entry], '2026-12-01', '2026-12-31') }).includes('Net'));
 assert.equal(outstandingCsv({ rows: [{ name: '@Ramu', buckets: [100, 0, 0, 0], total: 100 }], today: '2026-12-01' }).split('\r\n')[2], "'@Ramu,,,1,0,0,0,1");
+
+const sold = salesByItem([{ ...entry, items: entry.items.map((i) => ({ ...i, name: `<b>${i.name}` })) }], '2026-12-01', '2026-12-31');
+assert.ok(salesHtml({ store, sales: sold }).includes('ITEM-WISE SALES'));
+assert.ok(salesHtml({ store, sales: sold }).includes('&lt;b&gt;') && !salesHtml({ store, sales: sold }).includes(`<b>${entry.items[0].name}`),
+  'item names are escaped');
+assert.ok(salesCsv({ sales: sold }).startsWith('Item-wise sales,2026-12-01,2026-12-31'));
 
 console.log('verify-agri-print: ok');

@@ -6,7 +6,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { BOOK_GST_RATES } from '@storeflick/validation';
 import { Body, Caption, Card, Divider, Field, Label, Loading, Row, Touchable } from './ui.jsx';
 import { FilterChips } from './Filters.jsx';
-import { INWARD_KINDS, batchStock, batchesFor, expiryAlerts, lastDetailsFor, monthText } from '../lib/agri.js';
+import { INWARD_KINDS, batchStock, batchesFor, expiryAlerts, lastDetailsFor, lowStockAlerts, monthText } from '../lib/agri.js';
 import { dayKey } from '../lib/book.js';
 import { readWholeBook } from '../lib/bookQueries.js';
 import { useBookQuery } from '../state/book.jsx';
@@ -31,7 +31,11 @@ export const useAgriBook = (on, { exceptEntryId } = {}) => {
   return useMemo(() => {
     if (!whole) return null;
     const entries = exceptEntryId ? whole.entries.filter((e) => e.entryId !== exceptEntryId) : whole.entries;
-    return { ...whole, stock: batchStock(entries), today: dayKey(), last: (item) => lastDetailsFor(whole.entries, item) };
+    const stock = batchStock(entries);
+    return {
+      ...whole, catalog: whole.catalog ?? [], stock, lowStock: lowStockAlerts(stock, whole.catalog), today: dayKey(),
+      last: (item) => lastDetailsFor(whole.entries, item),
+    };
   }, [whole, exceptEntryId]);
 };
 
@@ -121,6 +125,22 @@ export const ExpiryAlertCard = ({ stock, today, onOpen }) => {
           ? t('{n} batches have expired', { n: expired })
           : t('{n} batches expire within 30 days', { n: alerts.length })}</Body>
         <Caption numberOfLines={2}>{alerts.slice(0, 3).map((a) => `${a.name} · ${a.batch} · ${monthText(a.expiry)}`).join('\n')}</Caption>
+      </View>
+      <Ionicons name="chevron-forward" size={18} color={colors.ink400} />
+    </Touchable>
+  );
+};
+
+/** Products at or below their low-stock level, to order again. Nothing when there are none. */
+export const LowStockCard = ({ alerts, onOpen }) => {
+  const t = useT();
+  if (!alerts?.length) return null;
+  return (
+    <Touchable onPress={onOpen} style={styles.alert} accessibilityRole="button">
+      <Ionicons name="trending-down" size={22} color={colors.warning} />
+      <View style={{ flex: 1 }}>
+        <Body strong>{alerts.length === 1 ? t('1 item is running low') : t('{n} items are running low', { n: alerts.length })}</Body>
+        <Caption numberOfLines={3}>{alerts.slice(0, 3).map((a) => `${a.name} · ${t('{qty} left', { qty: formatQty(a.qty) })}`).join('\n')}</Caption>
       </View>
       <Ionicons name="chevron-forward" size={18} color={colors.ink400} />
     </Touchable>

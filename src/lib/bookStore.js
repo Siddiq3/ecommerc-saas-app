@@ -50,7 +50,7 @@ export const SCHEMA = `
   CREATE TABLE IF NOT EXISTS catalog (
     productId TEXT NOT NULL, variantId TEXT NOT NULL DEFAULT '', name TEXT NOT NULL, label TEXT, sku TEXT,
     price INTEGER NOT NULL, unit TEXT NOT NULL DEFAULT 'pcs', stockTracked INTEGER NOT NULL DEFAULT 1,
-    sortOrder INTEGER NOT NULL DEFAULT 0,
+    sortOrder INTEGER NOT NULL DEFAULT 0, brand TEXT, lowStock INTEGER,
     PRIMARY KEY (productId, variantId)
   );
   CREATE INDEX IF NOT EXISTS catalog_sku ON catalog (sku);
@@ -60,6 +60,8 @@ export const SCHEMA = `
 const ADDED = {
   entries: [['items', 'TEXT'], ['billNo', 'TEXT'], ['discount', 'INTEGER'], ['gstRate', 'INTEGER'], ['label', 'TEXT']],
   parties: [['partyType', 'TEXT'], ['dueDate', 'TEXT'], ['shareToken', 'TEXT'], ['village', 'TEXT'], ['gstin', 'TEXT'], ['interestRate', 'REAL']],
+  // A product's company and low-stock level, for a fertilizer shop's reports (filled at the next catalog refresh).
+  catalog: [['brand', 'TEXT'], ['lowStock', 'INTEGER']],
 };
 
 /**
