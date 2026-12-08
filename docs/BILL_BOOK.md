@@ -363,3 +363,45 @@ Like Tally's price levels, for the common case of a farmer rate and a sub-dealer
   price (and back when the customer changes). Each line added afterwards gets the dealer price too. A price typed by
   hand, a line billed by amount, typed items and products with sizes are left alone. Editing an old bill never
   reprices it. (`applyPriceLevel` and `readDealerPrices` in `src/lib/productCache.js`.)
+
+## Garage: bike and car job billing, ad-free (8 December 2026)
+
+A fourth way to use StoreFlick, beside the online store, khata only and the fertilizer shop: usage `garage`, chosen in
+setup ("Bike & car garage") or from Account. Like the fertilizer shop it has no online store and is paid for (the email's
+one 3-day trial, then a plan bought on the website), and billing stops on the phone when the paid time ends
+(`offlineAccessEndsAt`). Unlike every other bill book, **it shows no ads**: `src/state/plan.jsx` turns ads off
+(`setAdsOff`) and `AdBanner` returns nothing while a garage is the open shop. That is what the plan pays for.
+
+**Bills.** A bill, estimate or sales return can name the **vehicle**: number, model and km reading. The number is kept
+as capitals and digits only (`AP39AB1234`, however it was typed) and shown as `AP 39 AB 1234`. Typing a number the
+garage has billed before fills the model and customer, and shows the last visit and km. Each line is a **Part** (the
+usual item: typed, picked from products or scanned, and stock comes off) or **Labour** (`labour: true`): work done, with
+one-tap job names (General service, Water wash, Full bore charges…) that fill the garage's own last price for that job.
+A bill with a vehicle can set the **next service** (in 1, 2, 3 or 6 months).
+
+**Estimates** (entry kind `estimate`): the job priced before the work, with items, discount, GST, customer and vehicle,
+numbered `EST-<day>-<phone code>-<n>`. No money, stock or dues move: the day book, khata, reports and the customer's
+ledger link leave them out (`kind != 'estimate'` in `bookQueries.js`; `partyEffect` is 0 and the server moves no stock
+for them). **Make bill** opens a new bill with the estimate's lines, customer and vehicle; saving it deletes the
+estimate. **Share estimate** makes the PDF.
+
+**The printed bill** (`src/lib/garagePrint.js`): the garage, "Bill to" and a vehicle card, then **Parts** and **Labour**
+tables with their subtotals, discount, GST split, total in words, paid and balance due on a credit bill, the next
+service date and the UPI QR. An estimate prints "ESTIMATE" with no payment.
+
+**Garage screen** (`/garage`, from the Home tiles and Account): **Service due** (vehicles whose latest bill set a next
+service, soonest first, overdue in red, with WhatsApp and Call buttons; the message is written, nothing is sent until the
+owner taps Send), **Estimates**, and **Vehicles** (search by number, customer or model; tap for the vehicle's history and
+"New bill for this vehicle"). Home shows a card when vehicles are overdue or due within 7 days, and the phone reminds the
+owner at 9 am on a day a vehicle is due (`khata-garage-service`, removed on sign-out with the khata reminders). Search
+finds a vehicle number however it is spaced.
+
+**Storage.** Entries gain `vehicle` (JSON) and `nextService` columns, added on first open for existing books.
+
+**Deploy order.** Deploy the backend first: an older backend refuses the `garage` usage, estimates, vehicles, labour
+lines and next service dates, and those records stay unsynced on the phone until it is updated. Then ship the app
+(JavaScript only: no new native module). The website needs no change: a garage buys the same plans as any shop.
+
+Checked: `scripts/verify-garage.mjs` (plates, months, the service list, estimates moving no money, the printed bill),
+the i18n catalogue (every new string in all nine languages, machine-drafted: have a native speaker review), routes and
+the bill-book storage checks. Backend: `api/tests/routes/garage.spec.js`. Not yet run on a phone or emulator.

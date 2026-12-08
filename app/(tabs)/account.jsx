@@ -38,7 +38,7 @@ export default function Account() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { user, business, businessId, signOut, refreshUser } = useAuth();
-  const { status, refresh, books, agri, setUsage } = usePlan();
+  const { status, refresh, books, agri, garage, setUsage } = usePlan();
   const [busy, setBusy] = useState(false);
   const { locale, t } = useLocale();
 
@@ -56,11 +56,19 @@ export default function Account() {
     }
   };
 
-  const fertilizerOption = !agri && business?.role === 'owner' ? (
+  const fertilizerOption = !agri && !garage && business?.role === 'owner' ? (
     <Item icon="leaf-outline" label={t('Fertilizer, seeds & pesticides shop')} disabled={busy} onPress={() => RNAlert.alert(
       t('Fertilizer, seeds & pesticides shop'),
       t('Your website will be closed. Your bills and stock stay. Existing trial or plan time carries over. Eligible shops get a 3-day trial.'),
       [{ text: t('Cancel'), style: 'cancel' }, { text: t('Continue'), onPress: () => changeMode('agri') }],
+    )} />
+  ) : null;
+
+  const garageOption = !garage && !agri && business?.role === 'owner' ? (
+    <Item icon="construct-outline" label={t('Bike & car garage')} disabled={busy} onPress={() => RNAlert.alert(
+      t('Bike & car garage'),
+      t('Job bills with parts and labour, vehicle number and km, estimates and service reminders. No ads. Your website will be closed; your bills stay. Eligible shops get a 3-day trial.'),
+      [{ text: t('Cancel'), style: 'cancel' }, { text: t('Continue'), onPress: () => changeMode('garage') }],
     )} />
   ) : null;
 
@@ -188,13 +196,15 @@ export default function Account() {
             <Item icon="ribbon-outline" label={t('Shop licences & GST')} onPress={() => router.push('/settings/licences')} />
           ) : null}
           {agri ? <Item icon="calculator-outline" label={t('GST & accounts')} onPress={() => router.push('/book/accounts')} /> : null}
+          {garage ? <Item icon="construct-outline" label={t('Service due & estimates')} onPress={() => router.push('/garage')} /> : null}
           <Item icon="book-outline" label={t('Bill book')} onPress={() => router.push('/book')} />
           <Item icon="people-outline" label={t('Khata')} onPress={() => router.push('/khata')} />
           <Item icon="calendar-outline" label={t('Staff attendance')} onPress={() => router.push('/staff')} />
           <Item icon="folder-outline" label={t('Categories')} onPress={() => router.push('/categories')} />
           {fertilizerOption}
-          {/* A fertilizer shop pays for its billing and has no website to start from here. */}
-          {agri ? null : <Item icon="globe-outline" label={t('Start online store')} disabled={busy} onPress={switchStore} last />}
+          {garageOption}
+          {/* A fertilizer shop or garage pays for its billing and has no website to start from here. */}
+          {agri || garage ? null : <Item icon="globe-outline" label={t('Start online store')} disabled={busy} onPress={switchStore} last />}
         </Group>
       ) : (
       <Group title={t('Store')}>
@@ -231,6 +241,7 @@ export default function Account() {
           onPress={() => router.push('/settings/domain')}
         />
         {fertilizerOption}
+        {garageOption}
         <Item icon="power-outline" label={t('Turn off online store')} disabled={busy} onPress={switchStore} last />
       </Group>
       )}

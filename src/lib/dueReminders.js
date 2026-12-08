@@ -45,3 +45,31 @@ export const scheduleWeeklySummary = async ({ count, title, body }) => {
 
 /** Signing out (or deleting the account) stops this phone reminding about that account's customers. */
 export const cancelKhataReminders = () => cancelKhataRemindersWith(Notifications);
+
+/** The next 9 in the morning: today's if it has not passed, otherwise tomorrow's. */
+export const nextNineAm = (now = new Date()) => {
+  const at = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 9, 0, 0, 0);
+  if (at <= now) at.setDate(at.getDate() + 1);
+  return at;
+};
+
+/**
+ * A garage's morning nudge: "3 vehicles are due for service", at the next 9 am, opening the service list with a
+ * WhatsApp button for each. `copyFor(day)` gives { count, title, body } for that day (YYYY-MM-DD); nothing is
+ * scheduled when no vehicle is due by then. Rescheduled whenever the garage's home is open. Named 'khata-…' so
+ * signing out removes it with the khata reminders. Never asks for permission itself.
+ */
+export const scheduleServiceNudge = async (copyFor) => {
+  await Notifications.cancelScheduledNotificationAsync('khata-garage-service').catch(() => undefined);
+  const when = nextNineAm();
+  const day = `${when.getFullYear()}-${String(when.getMonth() + 1).padStart(2, '0')}-${String(when.getDate()).padStart(2, '0')}`;
+  const { count, title, body } = copyFor(day);
+  if (!count) return false;
+  if (!(await Notifications.getPermissionsAsync()).granted) return false;
+  await Notifications.scheduleNotificationAsync({
+    identifier: 'khata-garage-service',
+    content: { title, body, data: { link: '/garage' } },
+    trigger: { type: Notifications.SchedulableTriggerInputTypes.DATE, date: when, channelId: 'store_updates' },
+  });
+  return true;
+};

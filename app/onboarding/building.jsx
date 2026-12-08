@@ -68,7 +68,7 @@ export default function Building() {
   const { refresh: refreshPlan } = usePlan();
   const t = useT();
   // No website to build for a khata or fertilizer shop: straight to Home.
-  const books = draft.usage === 'books' || draft.usage === 'agri';
+  const books = ['books', 'agri', 'garage'].includes(draft.usage);
   const messages = books ? BOOK_MESSAGES.map((m) => t(m)) : MESSAGES;
 
   const [elapsed, setElapsed] = useState(0);

@@ -1,5 +1,6 @@
 import { balanceOf, billDay, billNumber, gstSummary, monthSummary, phoneCode, summarize, withRunningBalance } from './book.js';
 import { decodeRow } from './bookStore.js';
+import { estimateNumber } from './garage.js';
 
 /**
  * Reads for the bill book screens. SQL only groups and sums; what the sums mean (what is
@@ -14,7 +15,7 @@ export const readDay = async (db, date) => {
   const before = summarize(await db.getAllAsync(`${GROUPS} AND date < ? GROUP BY kind, mode`, [date]));
   const entries = await db.getAllAsync(
     `SELECT e.*, p.name AS partyName FROM entries e LEFT JOIN parties p ON p.partyId = e.partyId
-     WHERE e.deleted = 0 AND e.date = ? ORDER BY e.entryId`,
+     WHERE e.deleted = 0 AND e.date = ? AND e.kind != 'estimate' ORDER BY e.entryId`,
     [date],
   ).then((rows) => rows.map(decodeRow));
   const openingBalance = before.net;
@@ -26,7 +27,7 @@ export const readParties = async (db) => {
   const parties = await db.getAllAsync('SELECT * FROM parties WHERE deleted = 0');
   const groups = await db.getAllAsync(
     `SELECT partyId, kind, mode, SUM(amount) AS total, MAX(date) AS lastDate FROM entries
-     WHERE deleted = 0 AND partyId IS NOT NULL GROUP BY partyId, kind, mode`,
+     WHERE deleted = 0 AND partyId IS NOT NULL AND kind != 'estimate' GROUP BY partyId, kind, mode`,
   );
   return parties
     .map((p) => {
@@ -45,7 +46,8 @@ export const readParty = async (db, partyId) => {
   const party = await db.getFirstAsync('SELECT * FROM parties WHERE partyId = ?', [partyId]);
   if (!party) return null;
   const entries = await db.getAllAsync(
-    'SELECT * FROM entries WHERE deleted = 0 AND partyId = ? ORDER BY date DESC, entryId DESC',
+    // A garage's estimates are quotes, not the customer's account: they are listed under Garage, not here.
+    "SELECT * FROM entries WHERE deleted = 0 AND partyId = ? AND kind != 'estimate' ORDER BY date DESC, entryId DESC",
     [partyId],
   ).then((rows) => withRunningBalance(rows.map(decodeRow)));
   return { ...party, balance: entries[0]?.balanceAfter ?? 0, entries };
@@ -105,7 +107,7 @@ export const readRange = async (db, from, to) => {
   );
   const entries = await db.getAllAsync(
     `SELECT e.*, p.name AS partyName, p.partyType AS partyType FROM entries e LEFT JOIN parties p ON p.partyId = e.partyId
-     WHERE e.deleted = 0 AND e.date BETWEEN ? AND ? ORDER BY e.date, e.entryId`,
+     WHERE e.deleted = 0 AND e.date BETWEEN ? AND ? AND e.kind != 'estimate' ORDER BY e.date, e.entryId`,
     [from, to],
   ).then((rows) => rows.map(decodeRow));
   return { from, to, opening, closing: running, totals: summarize(groups), days, expensesBy, purchases: Number(purchases?.total ?? 0), entries, gst: gstSummary(entries) };
@@ -158,29 +160,51 @@ export const readPaidWithBill = async (db, entry) => {
 };
 
 /**
- * Search the whole book: party name, bill number, items, note and expense name, or an exact
- * amount when the search is a number ("250" finds ₹250 entries). Newest first, at most 100.
+ * Search the whole book: party name, bill number, items, note and expense name, a garage's vehicle number however it
+ * is spaced ("ap 39 ab" finds AP39AB1234), or an exact amount when the search is a number ("250" finds ₹250 entries).
+ * Newest first, at most 100.
  */
 export const searchEntries = async (db, query) => {
   const q = String(query ?? '').trim();
   if (!q) return [];
   const like = `%${q.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
   const rupees = /^\d+(\.\d{1,2})?$/.test(q) ? Math.round(Number(q) * 100) : -1;
+  // Vehicle numbers are kept as capitals and digits only, so the search is too (at least 2 characters).
+  const plate = q.toUpperCase().replace(/[^A-Z0-9]/g, '');
+  const plateQuery = plate.length >= 2 ? plate : '';
   return db.getAllAsync(
     `SELECT e.*, p.name AS partyName, p.partyType AS partyType FROM entries e LEFT JOIN parties p ON p.partyId = e.partyId
      WHERE e.deleted = 0 AND (
        p.name LIKE ? ESCAPE '\\' OR e.note LIKE ? ESCAPE '\\' OR e.billNo LIKE ? ESCAPE '\\'
-       OR e.items LIKE ? ESCAPE '\\' OR e.label LIKE ? ESCAPE '\\' OR e.amount = ?)
+       OR e.items LIKE ? ESCAPE '\\' OR e.label LIKE ? ESCAPE '\\' OR e.amount = ? OR (? != '' AND e.vehicle LIKE ?))
      ORDER BY e.date DESC, e.entryId DESC LIMIT 100`,
-    [like, like, like, like, like, rupees],
+    [like, like, like, like, like, rupees, plateQuery, `%"number":"%${plateQuery}%`],
   ).then((rows) => rows.map(decodeRow));
 };
 
 /** Every live entry and party, for a fertilizer shop's stock, GST and accounts (src/lib/agri.js works them out). */
 export const readWholeBook = async (db) => {
-  const entries = (await db.getAllAsync('SELECT * FROM entries WHERE deleted = 0 ORDER BY date, entryId')).map(decodeRow);
+  const entries = (await db.getAllAsync("SELECT * FROM entries WHERE deleted = 0 AND kind != 'estimate' ORDER BY date, entryId")).map(decodeRow);
   const parties = await db.getAllAsync('SELECT * FROM parties WHERE deleted = 0');
   // The products' companies and low-stock levels, for the low-stock card and the company-wise sales report.
   const catalog = await db.getAllAsync('SELECT productId, variantId, name, unit, stockTracked, brand, lowStock FROM catalog');
   return { entries, parties: new Map(parties.map((p) => [p.partyId, p])), catalog };
+};
+
+/**
+ * A garage's jobs (src/lib/garage.js works them out): every live bill, return and estimate that names a vehicle, and
+ * every estimate, with the customer's name and mobile for service reminders.
+ */
+export const readGarage = (db) =>
+  db.getAllAsync(
+    `SELECT e.*, p.name AS partyName, p.mobile AS partyMobile FROM entries e LEFT JOIN parties p ON p.partyId = e.partyId
+     WHERE e.deleted = 0 AND (e.vehicle IS NOT NULL OR e.kind = 'estimate') ORDER BY e.date DESC, e.entryId DESC`,
+  ).then((rows) => rows.map(decodeRow));
+
+/** The next estimate number for a day on this phone, counted like bill numbers (deleted ones included). */
+export const nextEstimateNumber = async (db, date, make) => {
+  const code = await readPhoneCode(db, make);
+  const rows = await db.getAllAsync("SELECT billNo FROM entries WHERE kind = 'estimate' AND billNo LIKE ?", [`EST-${billDay(date)}-${code}-%`]);
+  const used = rows.map((r) => Number(String(r.billNo).split('-').pop())).filter(Number.isFinite);
+  return estimateNumber(date, used.length ? Math.max(...used) : 0, code);
 };

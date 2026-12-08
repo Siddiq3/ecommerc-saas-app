@@ -37,6 +37,8 @@ const syncStamp = isoDateTime.transform((v, ctx) => {
  *                  credit taken off what the shop owes the supplier.
  *   openingStock   the stock on the shelf the day the book was started (a fertilizer shop's batches, with their
  *                  expiry): goods in at their purchase price, no money moves and no party.
+ *   estimate       a garage's quote before the work (usage 'garage'): parts and labour priced for the customer to
+ *                  approve. No money moves, no stock moves and no dues: it becomes a bill when the work is done.
  * Bills, purchases, both returns and opening stock can list items; those from the catalogue move stock.
  *
  * An expense can name a supplier (a party with partyType 'supplier'): that is paying the supplier,
@@ -64,12 +66,14 @@ export const partyEffect = (entry) => {
 
 /** Entry kinds that list goods bought or sold (and can move stock). */
 export const BOOK_GOODS_KINDS = ['sale', 'purchase', 'salesReturn', 'purchaseReturn'];
-/** Every entry kind that may list items: the goods kinds and opening stock. */
-export const BOOK_ITEM_KINDS = [...BOOK_GOODS_KINDS, 'openingStock'];
+/** Every entry kind that may list items: the goods kinds, opening stock and a garage's estimate. */
+export const BOOK_ITEM_KINDS = [...BOOK_GOODS_KINDS, 'openingStock', 'estimate'];
+/** Entry kinds that can carry a garage's vehicle: the job's bill, its estimate, and a return against the bill. */
+export const BOOK_VEHICLE_KINDS = ['sale', 'salesReturn', 'estimate'];
 
 /** A customer's ledger link token: 26 random base32 characters (130 bits), made on the phone. */
 export const bookShareToken = z.string().regex(/^[0-9A-HJKMNP-TV-Z]{26}$/, 'Invalid link');
-export const BOOK_ENTRY_KINDS = ['sale', 'expense', 'collection', 'opening', 'due', 'purchase', 'salesReturn', 'purchaseReturn', 'openingStock'];
+export const BOOK_ENTRY_KINDS = ['sale', 'expense', 'collection', 'opening', 'due', 'purchase', 'salesReturn', 'purchaseReturn', 'openingStock', 'estimate'];
 export const BOOK_PAY_MODES = ['cash', 'upi', 'credit'];
 export const BOOK_EXPENSE_CATEGORIES = ['chit', 'dealer', 'rent', 'salary', 'bills', 'other'];
 export const BOOK_SYNC_MAX = 100;
@@ -94,6 +98,24 @@ export const batchNumber = z.string().trim().min(1, 'Enter the batch number').ma
 export const interestRate = z.number({ invalid_type_error: 'Interest must be a number' })
   .positive('Interest must be more than zero').max(5, 'Interest is at most 5% a month')
   .refine((r) => Math.abs(r * 100 - Math.round(r * 100)) < 1e-6, 'Use at most 2 decimals');
+
+/**
+ * A vehicle's registration number as the garage types it ("AP 39 AB 1234", "ap39-ab-1234"), kept as capitals and
+ * digits only ("AP39AB1234") so the same vehicle is found however it was typed. 4 to 12 characters.
+ */
+export const vehicleNumber = z.string().trim()
+  .transform((v) => v.toUpperCase().replace(/[^A-Z0-9]/g, ''))
+  .refine((v) => /^[A-Z0-9]{4,12}$/.test(v), 'Enter the vehicle number, like AP 39 AB 1234');
+
+/** The vehicle a garage bill or estimate is for: its number, and optionally the model and the odometer reading. */
+export const bookVehicleSchema = z
+  .object({
+    number: vehicleNumber,
+    model: shortText(1, 40, 'Model').optional(),
+    km: z.number({ invalid_type_error: 'Km reading must be a number' }).int('Km reading is a whole number')
+      .min(0, 'Km reading cannot be negative').max(9_999_999, 'Km reading is too large').optional(),
+  })
+  .strict();
 
 /** Quantities keep at most three decimals (2.5 m, 0.250 kg) and are compared as thousandths. */
 export const qtyMilli = (qty) => Math.round(Number(qty) * 1000);
@@ -135,6 +157,8 @@ export const bookItemSchema = z
     expiry: monthOnly.optional(),
     // Billed by amount: what the customer asked for. The quantity is that amount ÷ price, to three decimals.
     total: money.optional(),
+    // A garage's labour or service line (washing, bore charges, fitting), apart from the parts on its bill.
+    labour: z.literal(true).optional(),
   })
   .strict()
   .refine((i) => i.total === undefined || (i.total > 0 && Math.abs(i.total - qtyTimesPrice(i)) <= Math.ceil(i.price / 1000)), {
@@ -160,6 +184,9 @@ export const bookEntrySchema = z
     gstRate: z.number().refine((r) => BOOK_GST_RATES.includes(r), 'Choose a GST rate').optional(),
     // Expenses only: the owner's own name for an "other" expense (Tea, Petrol).
     label: shortText(1, 30, 'Expense name').optional(),
+    // A garage's bill, estimate or return: the vehicle worked on. A bill can also set the next service date.
+    vehicle: bookVehicleSchema.optional(),
+    nextService: dateOnly.optional(),
     note,
     updatedAt: syncStamp,
     deleted: z.boolean().default(false),
@@ -173,11 +200,16 @@ export const bookEntrySchema = z
     if (entry.items && listed && itemsTotal(entry.items) - (entry.discount ?? 0) !== entry.amount) {
       ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['amount'], message: 'The amount must match the items total' });
     }
-    if (entry.discount !== undefined && (!entry.items || !goods)) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['discount'], message: 'Only a bill with items has a discount' });
+    const estimate = entry.kind === 'estimate';
+    if (estimate && !entry.items) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['items'], message: 'Add the parts and labour' });
+    if (entry.discount !== undefined && (!entry.items || !(goods || estimate))) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['discount'], message: 'Only a bill with items has a discount' });
     // A purchase's bill number is the supplier's own invoice number, kept for GST input credit.
     for (const field of ['billNo', 'gstRate']) {
-      if (entry[field] !== undefined && !goods) ctx.addIssue({ code: z.ZodIssueCode.custom, path: [field], message: 'Only a bill, purchase or return has this' });
+      if (entry[field] !== undefined && !(goods || estimate)) ctx.addIssue({ code: z.ZodIssueCode.custom, path: [field], message: 'Only a bill, purchase or return has this' });
     }
+    if (entry.vehicle !== undefined && !BOOK_VEHICLE_KINDS.includes(entry.kind)) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['vehicle'], message: 'Only a bill, estimate or return has a vehicle' });
+    if (entry.nextService !== undefined && entry.kind !== 'sale') ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['nextService'], message: 'Only a bill has a next service date' });
+    if (entry.nextService !== undefined && entry.nextService <= entry.date) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['nextService'], message: 'The next service is after the bill date' });
     if (entry.label !== undefined && entry.kind !== 'expense') ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['label'], message: 'Only an expense has a name' });
   })
   .superRefine((entry, ctx) => {
@@ -185,10 +217,10 @@ export const bookEntrySchema = z
     const goods = BOOK_GOODS_KINDS.includes(entry.kind);
     const needsParty = entry.kind === 'collection' || entry.kind === 'due' || (goods && entry.mode === 'credit');
     if (needsParty && !entry.partyId) issue('partyId', 'Choose the customer');
-    if (!needsParty && entry.partyId && !goods && entry.kind !== 'expense') issue('partyId', 'Only bills, purchases, returns, payments, dues and supplier payments have a party');
+    if (!needsParty && entry.partyId && !goods && entry.kind !== 'expense' && entry.kind !== 'estimate') issue('partyId', 'Only bills, estimates, purchases, returns, payments, dues and supplier payments have a party');
     if ((goods || entry.kind === 'collection' || entry.kind === 'expense') && !entry.mode) issue('mode', 'Choose cash, UPI or credit');
     if (!goods && entry.mode === 'credit') issue('mode', 'Only a bill, purchase or return can be on credit');
-    if (['opening', 'due', 'openingStock'].includes(entry.kind) && entry.mode) issue('mode', 'This entry has no payment mode');
+    if (['opening', 'due', 'openingStock', 'estimate'].includes(entry.kind) && entry.mode) issue('mode', 'This entry has no payment mode');
     if (entry.kind === 'expense' && !entry.category) issue('category', 'Choose what the expense was for');
     if (entry.kind !== 'expense' && entry.category) issue('category', 'Only an expense has a category');
   });

@@ -6,6 +6,7 @@ import { Screen } from '../../src/components/Screen.jsx';
 import { Body, Button, Caption, Card, Divider, Heading, Pill, Row, Touchable } from '../../src/components/ui.jsx';
 import { CATEGORY_LABELS, KIND_LABELS, MODE_LABELS, MoneyLine, SectionTitle, SyncBadge } from '../../src/components/book.jsx';
 import { itemsSummary } from '../../src/components/BillItems.jsx';
+import { plateText } from '../../src/lib/garage.js';
 import { HelpButton } from '../../src/components/Help.jsx';
 import { AdBanner } from '../../src/components/AdBanner.jsx';
 import { dayKey, shiftDay } from '../../src/lib/book.js';
@@ -140,7 +141,9 @@ export default function DayBook() {
       {bills.length ? (
         <Card padded={false}>
           {bills.map((e, i) => {
-            const bought = itemsSummary(t, e.items);
+            // A garage's bill leads with the vehicle number, the way the garage knows the job.
+            const plate = e.vehicle?.number ? plateText(e.vehicle.number) : null;
+            const bought = [plate, itemsSummary(t, e.items)].filter(Boolean).join(' · ') || null;
             return (
               <EntryRow key={e.entryId} index={i + 1} entry={e} onPress={() => open({ pathname: '/book/detail', params: { entryId: e.entryId } })}
                 title={e.partyName ?? bought ?? e.note ?? t('Bill #{n}', { n: i + 1 })}

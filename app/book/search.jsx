@@ -9,6 +9,7 @@ import { CATEGORY_LABELS, KIND_LABELS, MODE_LABELS, entryLabel } from '../../src
 import { itemsSummary } from '../../src/components/BillItems.jsx';
 import { msg } from '../../src/lib/i18n.js';
 import { searchEntries } from '../../src/lib/bookQueries.js';
+import { plateText } from '../../src/lib/garage.js';
 import { formatDate, formatMoney } from '../../src/lib/format.js';
 import { useBook } from '../../src/state/book.jsx';
 import { useT } from '../../src/state/locale.jsx';
@@ -58,13 +59,14 @@ export default function BookSearch() {
               const detail = [
                 formatDate(`${e.date}T00:00:00`, undefined, { day: 'numeric', month: 'short', year: 'numeric' }),
                 e.partyName ? entryLabel(t, e, e.partyType === 'supplier') : null,
+                e.vehicle?.number ? plateText(e.vehicle.number) : null,
                 e.billNo ? t('Bill no {no}', { no: e.billNo }) : null,
                 e.mode ? t(MODE_LABELS[e.mode]) : null,
               ].filter(Boolean).join(' · ');
               return (
                 <View key={e.entryId}>
                   {i ? <Divider /> : null}
-                  <Touchable onPress={() => router.push({ pathname: '/book/detail', params: { entryId: e.entryId } })} style={styles.row}
+                  <Touchable onPress={() => router.push({ pathname: e.kind === 'estimate' ? '/book/entry' : '/book/detail', params: { entryId: e.entryId } })} style={styles.row}
                     accessibilityLabel={`${titleOf(e)}, ${detail}, ${out ? '− ' : ''}${formatMoney(e.amount)}`}>
                     <View style={{ flex: 1 }}>
                       <Body numberOfLines={2}>{titleOf(e)}</Body>

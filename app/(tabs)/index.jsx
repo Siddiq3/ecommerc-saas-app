@@ -20,6 +20,7 @@ import { useT } from '../../src/state/locale.jsx';
 import { msg } from '../../src/lib/i18n.js';
 import { BookCard } from '../../src/components/book.jsx';
 import { ExpiryAlertCard, LowStockCard, useAgriBook } from '../../src/components/agri.jsx';
+import { ServiceDueCard, useGarageBook, useServiceNudge } from '../../src/components/garage.jsx';
 import { useAction, useAsync, useRefreshOnFocus } from '../../src/lib/useAsync.js';
 import { pickAndSaveLogo } from '../../src/lib/upload.js';
 import {
@@ -74,6 +75,14 @@ const AGRI_TILES = [
   { label: msg('Day book'), icon: 'book-outline', href: '/book' },
 ];
 
+/** A garage's shortcuts: an estimate before the work, service reminders, its vehicles, and the day book. */
+const GARAGE_TILES = [
+  { label: msg('Estimate'), icon: 'document-text-outline', href: { pathname: '/book/entry', params: { kind: 'estimate' } } },
+  { label: msg('Service due'), icon: 'construct-outline', href: '/garage' },
+  { label: msg('Vehicles'), icon: 'car-sport-outline', href: { pathname: '/garage', params: { tab: 'vehicles' } } },
+  { label: msg('Day book'), icon: 'book-outline', href: '/book' },
+];
+
 /**
  * Home for a khata-only shop: bills, khata and expenses, nothing about an online store but one card that offers it.
  * The card turns the store on in the app only: no plan, price or link (see src/state/plan.jsx).
@@ -85,10 +94,12 @@ function BooksHome() {
   const across = width / fontScale < 300 ? 2 : 4;
   const toast = useToast();
   const { business, user } = useAuth();
-  const { status, setUsage, agri } = usePlan();
+  const { status, setUsage, agri, garage, paidBooks } = usePlan();
   const t = useT();
   const { run: turnOn, pending: turning } = useAction(() => setUsage('store'));
   const agriBook = useAgriBook(agri);
+  const garageBook = useGarageBook(garage);
+  useServiceNudge(garage ? garageBook : null);
 
   const offerStore = () => RNAlert.alert(
     t('Start your online store?'),
@@ -108,7 +119,8 @@ function BooksHome() {
         <Display style={styles.storeName} numberOfLines={1}>{business?.name ?? t('Your shop')}</Display>
       </View>
 
-      {agri ? <PlanBanner /> : null}
+      {paidBooks ? <PlanBanner /> : null}
+      {garage ? <ServiceDueCard book={garageBook} onOpen={() => router.push('/garage')} /> : null}
       {agriBook ? (
         <>
           <ExpiryAlertCard stock={agriBook.stock} today={agriBook.today} onOpen={() => router.push({ pathname: '/book/accounts', params: { tab: 'stock' } })} />
@@ -125,7 +137,7 @@ function BooksHome() {
       />
 
       <View style={styles.grid}>
-        {(agri ? AGRI_TILES : BOOK_TILES).map((item) => (
+        {(agri ? AGRI_TILES : garage ? GARAGE_TILES : BOOK_TILES).map((item) => (
           <Touchable key={item.label} onPress={() => router.push(item.href)} accessibilityLabel={t(item.label)}
             style={[styles.gridTile, across === 2 && styles.gridTileWide]}>
             <View style={styles.gridIcon}><Ionicons name={item.icon} size={22} color={colors.accent700} /></View>
@@ -134,7 +146,7 @@ function BooksHome() {
         ))}
       </View>
 
-      {agri ? null : <Card style={[styles.emptyOrders, { marginTop: space.lg }]}>
+      {paidBooks ? null : <Card style={[styles.emptyOrders, { marginTop: space.lg }]}>
         <View style={styles.emptyIcon}><Ionicons name="storefront-outline" size={22} color={colors.accent700} /></View>
         <View style={{ flex: 1 }}>
           <Body strong>{t('Sell online too')}</Body>
@@ -145,7 +157,7 @@ function BooksHome() {
         </Touchable>
       </Card>}
 
-      {/* Bill book home (khata only and fertilizer): one ad in the empty space below the shortcuts. */}
+      {/* Bill book home (khata only and fertilizer): one ad in the empty space below the shortcuts. A garage's plan is ad-free. */}
       <AdBanner bottomControls={TAB_BAR_HEIGHT} />
     </Screen>
   );

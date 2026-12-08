@@ -171,6 +171,7 @@ const Navigation = () => {
         <Stack.Screen name="book/saved" options={{ title: t('Transaction saved'), presentation: 'modal' }} />
         <Stack.Screen name="khata/[partyId]" options={{ title: t('Customer') }} />
         <Stack.Screen name="staff/index" options={{ title: t('Staff attendance') }} />
+        <Stack.Screen name="garage/index" options={{ title: t('Garage') }} />
         <Stack.Screen name="staff/[staffId]" options={{ title: t('Staff') }} />
       </Stack>
       {/* Over every screen once the plan lapses, except account deletion: see PlanLock. */}
