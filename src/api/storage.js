@@ -140,7 +140,7 @@ export const readShopPlan = async (businessId) => {
 export const saveShopPlan = async (status) => {
   const { businessId, usage, plan_status, trialEndsAt, offlineAccessEndsAt, hasSubscription } = status;
   if (!businessId || !usage) return;
-  const value = usage === 'agri' || usage === 'garage'
+  const value = usage === 'agri'
     ? JSON.stringify({ businessId, usage, plan_status, trialEndsAt, offlineAccessEndsAt, hasSubscription })
     : usage;
   await write(`sk.usage.${businessId}`, value);

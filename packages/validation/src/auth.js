@@ -10,14 +10,16 @@ import { BUSINESS_CATEGORIES } from '@storeflick/shared';
  * 'agri': a fertilizer, seed and pesticide shop's GST billing (batch and expiry stock, licences on bills, GST reports,
  * crop-season credit). No online store, like 'books', but paid like 'store': a free trial, then a plan.
  * 'garage': a bike or car garage's job billing (parts and labour, vehicle number and km, estimates, service reminders).
- * Like 'agri': no online store, a free trial, then a plan; and no ads.
+ * Like 'books': no online store, free and never locked (the app shows ads); no trial spent.
  */
 export const BUSINESS_USAGES = ['store', 'books', 'agri', 'garage'];
 
 /** Usages with no online store: their public store is closed and only the book's writes are allowed. */
 export const OFFLINE_USAGES = ['books', 'agri', 'garage'];
+/** Offline usages that are free and never lock: they keep the email's one trial for the day the online store starts. */
+export const FREE_USAGES = ['books', 'garage'];
 /** Offline usages that are paid for (a trial, then a plan) and keep billing on the phone only while paid. */
-export const PAID_OFFLINE_USAGES = ['agri', 'garage'];
+export const PAID_OFFLINE_USAGES = ['agri'];
 
 /**
  * Every object here is `.strict()`: a key the schema does not name is a 400, not a

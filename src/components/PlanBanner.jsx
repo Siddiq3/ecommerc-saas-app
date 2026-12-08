@@ -12,8 +12,7 @@ import { colors, radius, space } from '../theme.js';
  * purchase link here, and there must not be one.
  */
 export const PlanBanner = () => {
-  // A garage is billed like a fertilizer shop: the trial is for billing, there is no store to keep open.
-  const { status, planStatus, free, paidBooks: agri } = usePlan();
+  const { status, planStatus, free, agri } = usePlan();
 
   // Khata only is free: no trial or plan to talk about.
   if (!status || free || planStatus === 'subscribed') return null;

@@ -67,7 +67,7 @@ export default function Account() {
   const garageOption = !garage && !agri && business?.role === 'owner' ? (
     <Item icon="construct-outline" label={t('Bike & car garage')} disabled={busy} onPress={() => RNAlert.alert(
       t('Bike & car garage'),
-      t('Job bills with parts and labour, vehicle number and km, estimates and service reminders. No ads. Your website will be closed; your bills stay. Eligible shops get a 3-day trial.'),
+      t('Job bills with parts and labour, vehicle number and km, estimates and service reminders. Free. Your website will be closed; your bills stay.'),
       [{ text: t('Cancel'), style: 'cancel' }, { text: t('Continue'), onPress: () => changeMode('garage') }],
     )} />
   ) : null;
@@ -203,7 +203,7 @@ export default function Account() {
           <Item icon="folder-outline" label={t('Categories')} onPress={() => router.push('/categories')} />
           {fertilizerOption}
           {garageOption}
-          {/* A fertilizer shop or garage pays for its billing and has no website to start from here. */}
+          {/* A fertilizer shop pays for its billing, and a garage keeps its job bills: neither starts a website from here. */}
           {agri || garage ? null : <Item icon="globe-outline" label={t('Start online store')} disabled={busy} onPress={switchStore} last />}
         </Group>
       ) : (

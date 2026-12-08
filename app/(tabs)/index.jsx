@@ -146,7 +146,7 @@ function BooksHome() {
         ))}
       </View>
 
-      {paidBooks ? null : <Card style={[styles.emptyOrders, { marginTop: space.lg }]}>
+      {paidBooks || garage ? null : <Card style={[styles.emptyOrders, { marginTop: space.lg }]}>
         <View style={styles.emptyIcon}><Ionicons name="storefront-outline" size={22} color={colors.accent700} /></View>
         <View style={{ flex: 1 }}>
           <Body strong>{t('Sell online too')}</Body>
@@ -157,7 +157,7 @@ function BooksHome() {
         </Touchable>
       </Card>}
 
-      {/* Bill book home (khata only and fertilizer): one ad in the empty space below the shortcuts. A garage's plan is ad-free. */}
+      {/* Bill book home (khata only, fertilizer and garage): one ad in the empty space below the shortcuts. */}
       <AdBanner bottomControls={TAB_BAR_HEIGHT} />
     </Screen>
   );

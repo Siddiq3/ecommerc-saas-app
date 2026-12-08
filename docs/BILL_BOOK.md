@@ -364,13 +364,12 @@ Like Tally's price levels, for the common case of a farmer rate and a sub-dealer
   hand, a line billed by amount, typed items and products with sizes are left alone. Editing an old bill never
   reprices it. (`applyPriceLevel` and `readDealerPrices` in `src/lib/productCache.js`.)
 
-## Garage: bike and car job billing, ad-free (8 December 2026)
+## Garage: bike and car job billing (8 December 2026)
 
 A fourth way to use StoreFlick, beside the online store, khata only and the fertilizer shop: usage `garage`, chosen in
-setup ("Bike & car garage") or from Account. Like the fertilizer shop it has no online store and is paid for (the email's
-one 3-day trial, then a plan bought on the website), and billing stops on the phone when the paid time ends
-(`offlineAccessEndsAt`). Unlike every other bill book, **it shows no ads**: `src/state/plan.jsx` turns ads off
-(`setAdsOff`) and `AdBanner` returns nothing while a garage is the open shop. That is what the plan pays for.
+setup ("Bike & car garage") or from Account. Like khata only it has no online store and is **free and never locked**,
+with the bill book's ads (banner and full-screen) like every free shop. It spends no trial: the email's one trial stays
+for the day the shop starts an online store, and buying a plan on the website makes it an online store.
 
 **Bills.** A bill, estimate or sales return can name the **vehicle**: number, model and km reading. The number is kept
 as capitals and digits only (`AP39AB1234`, however it was typed) and shown as `AP 39 AB 1234`. Typing a number the
@@ -400,7 +399,7 @@ finds a vehicle number however it is spaced.
 
 **Deploy order.** Deploy the backend first: an older backend refuses the `garage` usage, estimates, vehicles, labour
 lines and next service dates, and those records stay unsynced on the phone until it is updated. Then ship the app
-(JavaScript only: no new native module). The website needs no change: a garage buys the same plans as any shop.
+(JavaScript only: no new native module). The website needs no change.
 
 Checked: `scripts/verify-garage.mjs` (plates, months, the service list, estimates moving no money, the printed bill),
 the i18n catalogue (every new string in all nine languages, machine-drafted: have a native speaker review), routes and

@@ -19,11 +19,6 @@ export const adsReady = () => (ready ??= AdsConsent.gatherConsent()
   .then((info) => (info.canRequestAds ? mobileAds().initialize().then(() => true) : false))
   .catch(() => false));
 
-// A garage's plan is ad-free (set by src/state/plan.jsx from the open shop's usage).
-let off = false;
-export const setAdsOff = (value) => { off = Boolean(value); if (off) interstitial = null; };
-export const adsOff = () => off;
-
 /** Full-screen ads at most this often, so a busy counter is not interrupted. */
 const INTERSTITIAL_GAP_MS = 10 * 60 * 1000;
 // ponytail: the gap is kept in memory, so a restarted app may show one sooner; persist it if that matters.
@@ -32,7 +27,7 @@ let interstitial = null;
 
 /** Loads a full-screen ad in the background, so it is ready by the time the screen is left. Safe to call often. */
 export const prepareInterstitial = () => {
-  if (!INTERSTITIAL_UNIT || interstitial || off) return;
+  if (!INTERSTITIAL_UNIT || interstitial) return;
   adsReady().then((ok) => {
     if (!ok || interstitial) return;
     const ad = InterstitialAd.createForAdRequest(INTERSTITIAL_UNIT);
@@ -48,7 +43,7 @@ export const prepareInterstitial = () => {
  * loaded and none showed in the last 10 minutes. Never waits for an ad: no ad ready means no interruption.
  */
 export const showInterstitial = (now = Date.now()) => {
-  if (off || !interstitial?.loaded || now - lastShown < INTERSTITIAL_GAP_MS) return false;
+  if (!interstitial?.loaded || now - lastShown < INTERSTITIAL_GAP_MS) return false;
   lastShown = now;
   interstitial.show().catch(() => { interstitial = null; });
   return true;

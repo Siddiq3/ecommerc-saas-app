@@ -41,7 +41,7 @@ export const PlanLock = () => {
   const router = useRouter();
   const pathname = usePathname();
   const { status: authStatus, user, businessId, signOut } = useAuth();
-  const { entitled, status, needsOnboarding, refresh, free, paidBooks: agri, garage, setUsage } = usePlan();
+  const { entitled, status, needsOnboarding, refresh, free, agri, setUsage } = usePlan();
   const insets = useSafeAreaInsets();
   const t = useT();
   const { run: check, pending: checking, error } = useAction(() => refresh({ silent: true }));
@@ -89,9 +89,7 @@ export const PlanLock = () => {
 
           <View style={styles.footer}>
             <Alert message={(error ?? switchError)?.message} />
-            <Body style={styles.center}>{garage
-              ? t('Only need simple bills? Keep using bills, khata and expenses for free, with ads and without vehicle details.')
-              : agri
+            <Body style={styles.center}>{agri
               ? t('Only need simple bills? Keep using bills, khata and expenses for free, without batches and GST reports.')
               : t('Don’t need the website? Keep using bills, khata and expenses for free.')}</Body>
             <Button

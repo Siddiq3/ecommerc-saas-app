@@ -12,8 +12,8 @@ import { colors, radius, space } from '../../src/theme.js';
 
 /**
  * Step 2 — what the app is for. The online store (a free trial, then a plan), bills, khata and expenses only,
- * which are free and never lock, a fertilizer shop's GST billing, or a garage's job billing (each a trial, then a plan). The
- * last three skip the store link, what-you-sell and design steps.
+ * which are free and never lock, a fertilizer shop's GST billing (a trial, then a plan), or a garage's job billing (free,
+ * like khata only). The last three skip the store link, what-you-sell and design steps.
  */
 const CHOICES = [
   {
@@ -38,7 +38,7 @@ const CHOICES = [
     id: 'garage',
     icon: 'construct-outline',
     title: msg('Bike & car garage'),
-    text: msg('Job bills with parts and labour, vehicle number and km, estimates and service reminders. No ads. No website. 3-day free trial.'),
+    text: msg('Job bills with parts and labour, vehicle number and km, estimates and service reminders. Free. No website.'),
   },
 ];
 

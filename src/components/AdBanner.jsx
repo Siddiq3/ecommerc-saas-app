@@ -3,7 +3,6 @@ import { StyleSheet, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { BannerAd, BannerAdSize } from 'react-native-google-mobile-ads';
 import { BANNER_UNIT as UNIT_ID, adsReady } from '../lib/ads.js';
-import { usePlan } from '../state/plan.jsx';
 import { space } from '../theme.js';
 
 /**
@@ -25,14 +24,12 @@ export const AdBanner = ({ bottomControls = BOTTOM_CONTROLS }) => {
   const slot = useRef(null);
   const { height: windowHeight } = useWindowDimensions();
   const insets = useSafeAreaInsets();
-  const { adFree } = usePlan();
 
   useEffect(() => {
-    if (adFree) return undefined;
     let live = true;
     adsReady().then((ok) => live && setCanShow(ok));
     return () => { live = false; };
-  }, [adFree]);
+  }, []);
 
   // Decided once, so the ad is not reloaded every time the list above it changes.
   const measure = useCallback(() => {
@@ -45,7 +42,7 @@ export const AdBanner = ({ bottomControls = BOTTOM_CONTROLS }) => {
   useEffect(measure, [measure]);
 
   // No space is kept for an ad that is not there: offline, no fill, or no consent.
-  if (adFree || !UNIT_ID || !canShow || failed) return null;
+  if (!UNIT_ID || !canShow || failed) return null;
   return (
     <View ref={slot} onLayout={measure} style={styles.slot}>
       {size ? <BannerAd unitId={UNIT_ID} size={size} onAdFailedToLoad={() => setFailed(true)} /> : null}

@@ -3,7 +3,6 @@ import { AppState } from 'react-native';
 import { isEntitled } from '@storeflick/shared';
 import { businesses, subscription } from '../api/endpoints.js';
 import { readShopPlan, saveShopPlan } from '../api/storage.js';
-import { setAdsOff } from '../lib/ads.js';
 import { useAuth } from './auth.jsx';
 
 /**
@@ -50,8 +49,7 @@ export const PlanProvider = ({ children }) => {
   const saved = cached && cached.businessId === businessId ? cached : null;
   const status = current ?? (saved?.plan_status ? saved : null);
   const usage = current?.usage ?? saved?.usage;
-  // A fertilizer shop or a garage bills offline: the phone itself stops new bills when the paid time runs out.
-  const deadline = usage === 'agri' || usage === 'garage'
+  const deadline = usage === 'agri'
     ? Date.parse(status?.offlineAccessEndsAt ?? (status?.plan_status === 'trial_active' ? status.trialEndsAt : ''))
     : NaN;
   useEffect(() => {
@@ -63,9 +61,6 @@ export const PlanProvider = ({ children }) => {
   useEffect(() => {
     if (current?.usage) saveShopPlan(current);
   }, [current]);
-
-  // A garage pays for an ad-free app: no banner or full-screen ad anywhere while it is the open shop.
-  useEffect(() => { setAdsOff(usage === 'garage'); }, [usage]);
 
   const mounted = useRef(true);
   const lastFetch = useRef(0);
@@ -156,16 +151,14 @@ export const PlanProvider = ({ children }) => {
       needsOnboarding: Boolean(status?.needsOnboarding),
       /** No online store: khata only ('books'), a fertilizer shop ('agri') or a garage. Hides orders, the storefront and Instagram. */
       books: ['books', 'agri', 'garage'].includes(usage),
-      /** Khata only: bills, khata and expenses, free and never locked. */
-      free: usage === 'books',
+      /** Khata only or a garage: free and never locked (with ads). */
+      free: usage === 'books' || usage === 'garage',
       /** A fertilizer, seed and pesticide shop: GST billing with batches, licences and reports; a trial, then a plan. */
       agri: usage === 'agri',
-      /** A bike or car garage: job bills with parts and labour, the vehicle, estimates and service reminders; paid, no ads. */
+      /** A bike or car garage: job bills with parts and labour, the vehicle, estimates and service reminders; free, with ads. */
       garage: usage === 'garage',
-      /** No online store but paid for (a trial, then a plan): a fertilizer shop or a garage. */
-      paidBooks: usage === 'agri' || usage === 'garage',
-      /** No ads anywhere: what a garage's plan pays for. */
-      adFree: usage === 'garage',
+      /** No online store but paid for (a trial, then a plan): a fertilizer shop. */
+      paidBooks: usage === 'agri',
       refresh,
       setUsage,
     };
