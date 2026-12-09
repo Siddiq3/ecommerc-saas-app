@@ -23,6 +23,16 @@ export const itemKey = (item) => (item.productId
 export const batchKey = (item) => `${itemKey(item)}#${String(item.batch ?? '').toUpperCase()}`;
 
 const round3 = (n) => Math.round(n * 1000) / 1000;
+
+/**
+ * A pharmacy's strips and loose tablets share one stock, counted in tablets: a line names the tablets in its strip
+ * (`pack`), and a line in strips counts `qty × pack` tablets. Every other line counts as it is.
+ */
+export const baseQty = (item) => (item.pack && item.unit === 'strip' ? round3(Number(item.qty) * item.pack) : Number(item.qty));
+/** The unit stock is counted in: tablets for a medicine with a strip size, else the line's own unit. */
+export const baseUnit = (item) => (item.pack ? 'tab' : item.unit);
+/** A line's price for one stock unit: a strip's price shared over its tablets. */
+const basePrice = (item) => (item.pack && item.unit === 'strip' ? item.price / item.pack : item.price);
 const byDate = (a, b) => a.date.localeCompare(b.date) || String(a.entryId).localeCompare(String(b.entryId));
 const live = (entries) => entries.filter((e) => e && !e.deleted);
 
@@ -124,9 +134,11 @@ export const batchStock = (entries, { upTo } = {}) => {
       const key = batchKey(item);
       const row = batches.get(key) ?? {
         key, product: itemKey(item), productId: item.productId ?? null, variantId: item.variantId ?? null,
-        name: item.name, batch: item.batch ?? '', unit: item.unit, qtyIn: 0, qtyOut: 0, unitCost: null,
+        name: item.name, batch: item.batch ?? '', unit: baseUnit(item), qtyIn: 0, qtyOut: 0, unitCost: null,
       };
-      const qty = Number(item.qty);
+      if (item.pack) row.pack = item.pack;
+      if (item.schedule) row.schedule = item.schedule;
+      const qty = baseQty(item);
       if (STOCK_SIGN[e.kind] > 0) row.qtyIn = round3(row.qtyIn + qty);
       else row.qtyOut = round3(row.qtyOut + qty);
       if (STOCK_SIGN[e.kind] > 0) {
@@ -135,7 +147,7 @@ export const batchStock = (entries, { upTo } = {}) => {
         if (item.gstRate !== undefined) row.gstRate = item.gstRate;
       }
       if (INWARD_COST.has(e.kind)) {
-        const cost = Math.round((item.price * 100) / (100 + lineRate(item, e)));
+        const cost = Math.round((basePrice(item) * 100) / (100 + lineRate(item, e)));
         row.unitCost = cost;
         productCost.set(row.product, cost);
       }
@@ -171,8 +183,15 @@ export const expiryAlerts = (stock, today, soonDays = 30) => stock
 export const lastDetailsFor = (entries, item) => {
   const key = itemKey(item);
   const lines = live(entries).filter((e) => Array.isArray(e.items)).sort(byDate).flatMap((e) => e.items.map((i) => ({ i, e })));
-  const hit = lines.reverse().find(({ i }) => itemKey(i) === key && (i.hsn || i.gstRate !== undefined));
-  return hit ? { ...(hit.i.hsn ? { hsn: hit.i.hsn } : {}), gstRate: lineRate(hit.i, hit.e) } : {};
+  const mine = lines.reverse().filter(({ i }) => itemKey(i) === key);
+  const hit = mine.find(({ i }) => i.hsn || i.gstRate !== undefined);
+  // A pharmacy's medicine keeps its strip size and schedule from line to line.
+  const pack = mine.find(({ i }) => i.pack)?.i.pack;
+  const schedule = mine.find(({ i }) => i.schedule)?.i.schedule;
+  return {
+    ...(hit ? { ...(hit.i.hsn ? { hsn: hit.i.hsn } : {}), gstRate: lineRate(hit.i, hit.e) } : {}),
+    ...(pack ? { pack } : {}), ...(schedule ? { schedule } : {}),
+  };
 };
 
 /* ───────────── GST returns ───────────── */
@@ -390,7 +409,7 @@ export const salesByItem = (entries, from, to, { catalog = [] } = {}) => {
   const brands = new Map(catalog.map((r) => [catalogKey(r), r.brand || null]));
   const costs = new Map();
   for (const e of all.filter((x) => INWARD_COST.has(x.kind) && Array.isArray(x.items) && x.date <= to).sort(byDate)) {
-    for (const item of e.items) costs.set(itemKey(item), Math.round((item.price * 100) / (100 + lineRate(item, e))));
+    for (const item of e.items) costs.set(itemKey(item), Math.round((basePrice(item) * 100) / (100 + lineRate(item, e))));
   }
   const rows = new Map();
   let unlisted = 0;
@@ -403,8 +422,8 @@ export const salesByItem = (entries, from, to, { catalog = [] } = {}) => {
     taxLines(e).forEach((line, i) => {
       const item = e.items[i];
       const key = itemKey(item);
-      const row = rows.get(key) ?? { key, name: item.name, unit: item.unit, brand: brands.get(key) ?? null, qty: 0, sales: 0 };
-      row.qty = round3(row.qty + sign * line.qty);
+      const row = rows.get(key) ?? { key, name: item.name, unit: baseUnit(item), brand: brands.get(key) ?? null, qty: 0, sales: 0 };
+      row.qty = round3(row.qty + sign * baseQty(item));
       row.sales += sign * line.taxable;
       rows.set(key, row);
     });
@@ -434,6 +453,24 @@ export const salesByItem = (entries, from, to, { catalog = [] } = {}) => {
     noCost: items.length - costed.length,
   };
 };
+
+/* ───────────── Pharmacy: Schedule H1 register ───────────── */
+
+/**
+ * The Schedule H1 register a pharmacy keeps (Drugs and Cosmetics Rules): every H1 medicine sold in `from`..`to`,
+ * oldest first, with the patient, the prescribing doctor, the batch and the quantity. `schedules` widens it to
+ * Schedule H too. A customer's return is listed with a negative quantity.
+ */
+export const scheduleRegister = (entries, from, to, { schedules = ['H1'] } = {}) => live(entries)
+  .filter((e) => (e.kind === 'sale' || e.kind === 'salesReturn') && Array.isArray(e.items) && e.date >= from && e.date <= to)
+  .sort(byDate)
+  .flatMap((e) => e.items
+    .filter((i) => schedules.includes(i.schedule))
+    .map((i) => ({
+      entryId: e.entryId, date: e.date, billNo: e.billNo ?? null, patient: e.patient ?? null, doctor: e.doctor ?? null,
+      name: i.name, schedule: i.schedule, batch: i.batch ?? null, expiry: i.expiry ?? null,
+      qty: e.kind === 'salesReturn' ? -Number(i.qty) : Number(i.qty), unit: i.unit,
+    })));
 
 /* ───────────── Export ───────────── */
 

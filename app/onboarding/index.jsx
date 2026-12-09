@@ -40,6 +40,12 @@ const CHOICES = [
     title: msg('Bike & car garage'),
     text: msg('Job bills with parts and labour, vehicle number and km, estimates and service reminders. Free. No website.'),
   },
+  {
+    id: 'pharmacy',
+    icon: 'medkit-outline',
+    title: msg('Medical shop / pharmacy'),
+    text: msg('GST billing with batch and expiry, loose tablets from strips, patient and doctor on bills, drug licence and H1 register. No website. 3-day free trial.'),
+  },
 ];
 
 export default function Usage() {
@@ -48,7 +54,7 @@ export default function Usage() {
   const { draft, update } = useOnboarding();
   const t = useT();
 
-  const next = () => router.push(['books', 'agri', 'garage'].includes(draft.usage) ? '/onboarding/details' : '/onboarding/category');
+  const next = () => router.push(['books', 'agri', 'garage', 'pharmacy'].includes(draft.usage) ? '/onboarding/details' : '/onboarding/category');
 
   return (
     <StepScreen

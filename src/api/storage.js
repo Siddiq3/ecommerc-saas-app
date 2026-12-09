@@ -128,7 +128,7 @@ export const saveBusinessId = async (businessId) => write(BUSINESS, businessId ?
 export const readShopPlan = async (businessId) => {
   if (!businessId) return null;
   const value = await read(`sk.usage.${businessId}`);
-  if (['agri', 'books', 'store', 'garage'].includes(value)) return { usage: value, businessId };
+  if (['agri', 'pharmacy', 'books', 'store', 'garage'].includes(value)) return { usage: value, businessId };
   try {
     const cached = JSON.parse(value);
     return cached?.businessId === businessId ? cached : null;
@@ -140,7 +140,7 @@ export const readShopPlan = async (businessId) => {
 export const saveShopPlan = async (status) => {
   const { businessId, usage, plan_status, trialEndsAt, offlineAccessEndsAt, hasSubscription } = status;
   if (!businessId || !usage) return;
-  const value = usage === 'agri'
+  const value = usage === 'agri' || usage === 'pharmacy'
     ? JSON.stringify({ businessId, usage, plan_status, trialEndsAt, offlineAccessEndsAt, hasSubscription })
     : usage;
   await write(`sk.usage.${businessId}`, value);

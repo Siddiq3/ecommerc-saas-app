@@ -48,7 +48,7 @@ export default function KhataParty() {
   const { business } = useAuth();
   const shop = useShop();
   const { saveParty, saveEntry } = useBook();
-  const { agri } = usePlan();
+  const { agri, pharmacy } = usePlan();
   const party = useBookQuery((db) => readParty(db, String(partyId)), [partyId]);
   const [editing, setEditing] = useState(false);
   const [name, setName] = useState('');
@@ -267,15 +267,20 @@ export default function KhataParty() {
 
         {agri && !supplier && party.balance > 0 ? (
           <View style={styles.agri}>
-            <Caption style={{ color: colors.ink600 }}>{t('Due at harvest')}</Caption>
-            <FilterChips
-              options={cropDueDates(today).map((d) => ({
-                value: d.date,
-                label: `${t(SEASONS[d.season])} · ${formatDate(`${d.date}T00:00:00`, undefined, { day: 'numeric', month: 'short', year: 'numeric' })}`,
-              }))}
-              value={party.dueDate}
-              onChange={(d) => setDueDate(d).catch(() => undefined)}
-            />
+            {/* Crop seasons are a farmer's due dates; a pharmacy's customers have none. */}
+            {pharmacy ? null : (
+              <>
+                <Caption style={{ color: colors.ink600 }}>{t('Due at harvest')}</Caption>
+                <FilterChips
+                  options={cropDueDates(today).map((d) => ({
+                    value: d.date,
+                    label: `${t(SEASONS[d.season])} · ${formatDate(`${d.date}T00:00:00`, undefined, { day: 'numeric', month: 'short', year: 'numeric' })}`,
+                  }))}
+                  value={party.dueDate}
+                  onChange={(d) => setDueDate(d).catch(() => undefined)}
+                />
+              </>
+            )}
             {owedInterest?.amount ? (
               <Touchable onPress={addInterest} style={styles.interest} accessibilityRole="button">
                 <View style={{ flex: 1 }}>
@@ -363,7 +368,7 @@ export default function KhataParty() {
         <Field label={t('Mobile number (optional)')} value={mobile} onChangeText={setMobile} keyboardType="phone-pad" prefix="+91" maxLength={14} error={errors.mobile} />
         {agri ? (
           <>
-            <Field label={t('Village (optional)')} value={village} onChangeText={setVillage} maxLength={60} error={errors.village} />
+            <Field label={pharmacy ? t('Area (optional)') : t('Village (optional)')} value={village} onChangeText={setVillage} maxLength={60} error={errors.village} />
             <Field label={t('GSTIN (optional)')} value={gstin} onChangeText={(v) => setGstin(v.toUpperCase())} maxLength={15} autoCapitalize="characters"
               autoCorrect={false} error={errors.gstin ? t('Enter a valid 15-character GSTIN') : undefined} latin voice={false} />
             {supplier ? null : (

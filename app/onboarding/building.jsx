@@ -68,7 +68,7 @@ export default function Building() {
   const { refresh: refreshPlan } = usePlan();
   const t = useT();
   // No website to build for a khata or fertilizer shop: straight to Home.
-  const books = ['books', 'agri', 'garage'].includes(draft.usage);
+  const books = ['books', 'agri', 'garage', 'pharmacy'].includes(draft.usage);
   const messages = books ? BOOK_MESSAGES.map((m) => t(m)) : MESSAGES;
 
   const [elapsed, setElapsed] = useState(0);
@@ -101,7 +101,7 @@ export default function Building() {
       const business = await businesses.create({
         name: details.data.name,
         slug: details.data.slug,
-        category: draftRef.current.usage === 'agri' ? 'agri' : categoryById(categoryId)?.category ?? 'other',
+        category: ['agri', 'pharmacy'].includes(draftRef.current.usage) ? draftRef.current.usage : categoryById(categoryId)?.category ?? 'other',
         contactPhone: details.data.phone,
         whatsapp: details.data.phone,
         city: place.data.city,

@@ -13,7 +13,11 @@ const day = (date) => new Date(`${date}T00:00:00`).toLocaleDateString('en-IN', {
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 /** '2028-09' → 'Sep 2028', the same on every phone (Intl's short months differ: Sept, Sep). */
 const month = (m) => (m ? `${MONTHS[Number(m.slice(5, 7)) - 1]} ${m.slice(0, 4)}` : '');
-const LICENCES = [['fertilizer', 'Fertilizer licence'], ['pesticide', 'Pesticide licence'], ['seed', 'Seed licence']];
+const LICENCES = [
+  ['fertilizer', 'Fertilizer licence'], ['pesticide', 'Pesticide licence'], ['seed', 'Seed licence'],
+  // A pharmacy: its drug licences (Form 20 and 21) and its registered pharmacist.
+  ['drug20', 'D.L. No. (20)'], ['drug21', 'D.L. No. (21)'], ['pharmacist', 'Pharmacist'],
+];
 
 /** The shop's dealer licence lines, as the Fertilizer Control Order and Insecticides Rules want them on a bill. */
 export const licenceLines = (business = {}) => LICENCES
@@ -53,10 +57,10 @@ export const agriBillHtml = ({ store: business, entry, party, paid, qr }) => {
     slabs.set(l.rate, s);
   }
   const rows = items.length
-    ? items.map((i, n) => `<tr><td>${n + 1}</td><td>${esc(i.name)}</td>
+    ? items.map((i, n) => `<tr><td>${n + 1}</td><td>${esc(i.name)}${i.schedule ? ` <b>(Sch. ${esc(i.schedule)})</b>` : ''}</td>
         ${gst ? `<td>${esc(i.hsn ?? '')}</td>` : ''}
         <td>${esc(i.batch ?? '')}</td><td>${esc(month(i.mfg))}</td><td>${esc(month(i.expiry))}</td>
-        <td class="r">${esc(String(i.qty))} ${esc(i.unit)}</td><td class="r">${money(i.price)}</td>
+        <td class="r">${esc(String(i.qty))} ${esc(i.unit)}${i.pack ? `<div class="muted">of ${esc(String(i.pack))}</div>` : ''}</td><td class="r">${money(i.price)}</td>
         ${gst ? `<td class="r">${money(lines[n].taxable)}</td><td class="r">${lines[n].rate}%</td>` : ''}
         <td class="r">${money(itemTotal(i))}</td></tr>`).join('')
     : `<tr><td>1</td><td colspan="${gst ? 9 : 7}">${esc(entry.note || doc.line)}</td><td class="r">${money(entry.amount)}</td></tr>`;
@@ -74,6 +78,7 @@ export const agriBillHtml = ({ store: business, entry, party, paid, qr }) => {
       ${entry.billNo ? `<div>${doc.noLabel}: <b>${esc(entry.billNo)}</b></div>` : ''}
       <div>Date: ${esc(day(entry.date))}</div>
       <div>Payment: ${entry.mode === 'credit' ? (paid ? 'Part paid, rest on credit' : 'Credit') : entry.mode === 'upi' ? 'UPI' : 'Cash'}</div>`)}
+    ${entry.patient || entry.doctor ? `<div>${entry.patient ? `Patient: <b>${esc(entry.patient)}</b>` : ''}${entry.patient && entry.doctor ? ' · ' : ''}${entry.doctor ? `Prescribed by: <b>${esc(entry.doctor)}</b>` : ''}</div>` : ''}
     ${party ? `<div class="muted">${doc.party}</div><b>${esc(party.name)}</b>
       ${party.village ? `<div>Village: ${esc(party.village)}</div>` : ''}
       ${party.mobile ? `<div>+91 ${esc(party.mobile)}</div>` : ''}
@@ -91,7 +96,9 @@ export const agriBillHtml = ({ store: business, entry, party, paid, qr }) => {
     <div class="muted" style="text-align:right">${esc(rupeesInWords(entry.amount))}</div>
     ${qr && store.upi && due ? `<div class="pay"><div class="qr">${qr}</div><div><b>Scan to pay ₹${money(due)}</b>
       <div class="muted">UPI ID: ${esc(store.upi.id)}</div></div></div>` : ''}
-    <div class="muted" style="margin-top:24px">${gst ? 'Prices include GST. ' : ''}Read the label and use as directed. This is a computer-generated bill and needs no signature.</div>`);
+    <div class="muted" style="margin-top:24px">${gst ? 'Prices include GST. ' : ''}${items.some((i) => i.schedule)
+      ? 'Schedule H/H1 medicines are sold on prescription only. '
+      : ''}Read the label and use as directed. This is a computer-generated bill and needs no signature.</div>`);
 };
 
 /** Expense heads in English for the printed P&L; an owner's own name (Tea, Petrol) prints as typed. */
@@ -203,6 +210,20 @@ export const salesCsv = ({ sales }) => toCsv([
   ...sales.byBrand.map((b) => [b.brand ?? 'No company', b.items, rupees(b.sales), rupees(b.cost), rupees(b.profit)]),
   [],
   ['Bills without items (Rs)', rupees(sales.unlisted)],
+]);
+
+/** A pharmacy's Schedule H1 register (scheduleRegister's rows), as the Drugs and Cosmetics Rules ask it kept. */
+export const registerHtml = ({ store, rows, from, to }) => page(`
+  ${shopHead(store, 'SCHEDULE H1 REGISTER', `<div>${range(from, to)}</div>`)}
+  <table><thead><tr><th>Date</th><th>Bill no</th><th>Patient</th><th>Doctor</th><th>Medicine</th><th>Batch</th><th class="r">Qty</th></tr></thead>
+    <tbody>${rows.length ? rows.map((r) => `<tr><td>${esc(day(r.date))}</td><td>${esc(r.billNo ?? '')}</td><td>${esc(r.patient ?? '')}</td>
+      <td>${esc(r.doctor ?? '')}</td><td>${esc(r.name)}</td><td>${esc(r.batch ?? '')}</td><td class="r">${esc(String(r.qty))} ${esc(r.unit)}</td></tr>`).join('')
+      : '<tr><td colspan="7" class="muted">No Schedule H1 medicines sold in this period.</td></tr>'}</tbody></table>`);
+
+export const registerCsv = ({ rows, from, to }) => toCsv([
+  ['Schedule H1 register', from, to],
+  ['Date', 'Bill no', 'Patient', 'Doctor', 'Medicine', 'Schedule', 'Batch', 'Expiry', 'Qty', 'Unit'],
+  ...rows.map((r) => [r.date, r.billNo ?? '', r.patient ?? '', r.doctor ?? '', r.name, r.schedule, r.batch ?? '', r.expiry ?? '', r.qty, r.unit]),
 ]);
 
 const STATUS = { expired: 'EXPIRED', soon: 'Expires soon' };

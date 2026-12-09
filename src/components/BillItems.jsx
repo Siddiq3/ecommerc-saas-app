@@ -39,6 +39,10 @@ export const UNIT_LABELS = {
   packet: msg('Packet'),
   bottle: msg('Bottle'),
   qtl: msg('Quintal'),
+  strip: msg('Strip'),
+  tab: msg('Tablet'),
+  tube: msg('Tube'),
+  vial: msg('Vial'),
 };
 
 const priceField = rupeesText('Price');
@@ -59,6 +63,9 @@ export const QUICK_QTY = {
   packet: [['1', '1'], ['2', '2'], ['5', '5'], ['10', '10']],
   bottle: [['1', '1'], ['2', '2'], ['5', '5']],
   qtl: [['0.5', '½'], ['1', '1'], ['2', '2'], ['5', '5']],
+  // A pharmacy: whole strips, or a few loose tablets.
+  strip: [['1', '1'], ['2', '2'], ['3', '3'], ['5', '5'], ['10', '10']],
+  tab: [['1', '1'], ['2', '2'], ['4', '4'], ['5', '5'], ['10', '10']],
 };
 /** A part of a litre or kg also in ml or grams: 0.25 litre reads "= 250 ml". */
 const SMALLER = { l: 'ml', kg: 'g' };
@@ -124,7 +131,14 @@ export const ItemList = ({ items, onEdit, onRemove, onAdd, error }) => {
 /** A fertilizer shop's extra line fields as typed (months as MM/YYYY), from a saved line or empty. */
 const agriText = (item) => ({
   hsn: item?.hsn ?? '', gstRate: item?.gstRate ?? null, batch: item?.batch ?? '', mfg: monthText(item?.mfg), expiry: monthText(item?.expiry),
+  // A pharmacy's line: tablets in a strip, and the medicine's schedule (H, H1 or none).
+  pack: item?.pack ? String(item.pack) : '', schedule: item?.schedule ?? null,
 });
+
+/** Units a pharmacy sells in, first; and the ones only a pharmacy uses, kept off other shops' bills. */
+const PHARMACY_UNITS = ['strip', 'tab', 'bottle', 'tube', 'vial', 'pcs', 'box', 'ml', 'g'];
+const PHARMACY_ONLY = ['strip', 'tab', 'tube', 'vial'];
+const PACK = /^\d{1,4}$/;
 
 /**
  * `agri`, for a fertilizer shop: { kind, stock, today, last } — the entry's kind, stock by batch, today, and a
@@ -253,6 +267,20 @@ export const ItemSheet = ({ visible, item, onClose, onSave, onQuickAdd, onScan, 
   };
 
   const parsedQty = QTY.test(qty.trim()) ? Number(qty.trim()) : null;
+  // A pharmacy's strip size, when the line is in strips or tablets: stock is counted in tablets.
+  const stripLine = Boolean(agri?.pharmacy) && (unit === 'strip' || unit === 'tab');
+  const pack = stripLine && PACK.test(extra.pack.trim()) ? Number(extra.pack.trim()) : null;
+  const units = agri?.pharmacy ? PHARMACY_UNITS : BOOK_UNITS.filter((u) => !PHARMACY_ONLY.includes(u) || u === unit);
+
+  /** Strip ↔ loose tablet: the price per unit follows (₹120 a strip of 10 is ₹12 a tablet). */
+  const changeUnit = (u) => {
+    if (pack && parsedPrice.success && parsedPrice.data > 0 && ((unit === 'strip' && u === 'tab') || (unit === 'tab' && u === 'strip'))) {
+      const paise = u === 'tab' ? Math.round(parsedPrice.data / pack) : parsedPrice.data * pack;
+      setPrice(String(toMajor(paise)));
+    }
+    setUnit(u);
+    if (!QUICK_QTY[u]) setAmount('');
+  };
   const parsedPrice = priceField.safeParse(price);
   const loose = Boolean(QUICK_QTY[unit]);
   const parsedAmount = loose && amount.trim() ? priceField.safeParse(amount) : null;
@@ -279,6 +307,7 @@ export const ItemSheet = ({ visible, item, onClose, onSave, onQuickAdd, onScan, 
     if (variants?.length && !variantId) next.variant = t('Choose the size or colour');
     const mfg = agri ? parseMonth(extra.mfg) : undefined;
     const expiry = agri ? parseMonth(extra.expiry) : undefined;
+    if (stripLine && extra.pack.trim() && !pack) next.pack = t('Tablets in a strip is a whole number, like 10');
     if (mfg === null) next.mfg = t('Type the month as MM/YYYY');
     if (expiry === null) next.expiry = t('Type the month as MM/YYYY');
     if (Object.keys(next).length) { setErrors(next); return; }
@@ -290,6 +319,8 @@ export const ItemSheet = ({ visible, item, onClose, onSave, onQuickAdd, onScan, 
       ...(mfg ? { mfg } : {}),
       ...(expiry ? { expiry } : {}),
       ...(byAmount ? { total: parsedAmount.data } : {}),
+      ...(pack ? { pack } : {}),
+      ...(agri?.pharmacy && extra.schedule ? { schedule: extra.schedule } : {}),
       ...(garage && labour ? { labour: true } : {}),
     };
     const result = bookItemSchema.safeParse(line);
@@ -303,6 +334,7 @@ export const ItemSheet = ({ visible, item, onClose, onSave, onQuickAdd, onScan, 
         ...(issues.hsn ? { hsn: t('HSN code is 4, 6 or 8 digits') } : {}),
         ...(issues.batch ? { batch: t('Enter the batch number for these dates') } : {}),
         ...(issues.expiry ? { expiry: t('Expiry must be after manufacture') } : {}),
+        ...(issues.pack ? { pack: t('Tablets in a strip is a whole number, like 10') } : {}),
       });
       return;
     }
@@ -460,13 +492,14 @@ export const ItemSheet = ({ visible, item, onClose, onSave, onQuickAdd, onScan, 
           {garage && labour ? null : (
             <>
               <Caption style={styles.label}>{t('Unit')}</Caption>
-              <FilterChips options={BOOK_UNITS.map((u) => ({ value: u, label: UNIT_LABELS[u] }))} value={unit}
-                onChange={(u) => { setUnit(u); if (!QUICK_QTY[u]) setAmount(''); }} style={styles.units} />
+              <FilterChips options={units.map((u) => ({ value: u, label: UNIT_LABELS[u] }))} value={unit}
+                onChange={changeUnit} style={styles.units} />
             </>
           )}
           {agri ? (
-            <AgriItemFields kind={agri.kind} value={extra} onChange={(v) => { setExtra(v); setErrors((e) => ({ ...e, hsn: undefined, batch: undefined, mfg: undefined, expiry: undefined })); }}
-              errors={errors} stock={agri.stock} today={agri.today} qty={parsedQty}
+            <AgriItemFields kind={agri.kind} value={extra} onChange={(v) => { setExtra(v); setErrors((e) => ({ ...e, hsn: undefined, batch: undefined, mfg: undefined, expiry: undefined, pack: undefined })); }}
+              errors={errors} stock={agri.stock} today={agri.today} pharmacy={agri.pharmacy} stripLine={stripLine}
+              qty={parsedQty && pack && unit === 'strip' ? parsedQty * pack : parsedQty}
               item={{ name, ...(productId ? { productId } : {}), ...(variantId ? { variantId } : {}) }} />
           ) : null}
           <Row style={styles.total}>

@@ -1,7 +1,7 @@
 import { dayKey, repeatDays, repeatId } from './book.js';
 
 /** Local SQLite records shared by the book provider and persistence checks. */
-export const ENTRY_COLS = ['entryId', 'kind', 'date', 'amount', 'mode', 'partyId', 'category', 'items', 'billNo', 'discount', 'gstRate', 'label', 'vehicle', 'nextService', 'note', 'updatedAt', 'deleted'];
+export const ENTRY_COLS = ['entryId', 'kind', 'date', 'amount', 'mode', 'partyId', 'category', 'items', 'billNo', 'discount', 'gstRate', 'label', 'vehicle', 'nextService', 'patient', 'doctor', 'note', 'updatedAt', 'deleted'];
 export const PARTY_COLS = ['partyId', 'name', 'mobile', 'partyType', 'dueDate', 'shareToken', 'village', 'gstin', 'interestRate', 'priceLevel', 'note', 'updatedAt', 'deleted'];
 export const STAFF_COLS = ['staffId', 'name', 'mobile', 'wageType', 'wage', 'note', 'updatedAt', 'deleted'];
 export const ATTENDANCE_COLS = ['attendanceId', 'staffId', 'date', 'status', 'updatedAt', 'deleted'];
@@ -19,7 +19,7 @@ export const SCHEMA = `
   CREATE TABLE IF NOT EXISTS entries (
     entryId TEXT PRIMARY KEY NOT NULL, kind TEXT NOT NULL, date TEXT NOT NULL, amount INTEGER NOT NULL,
     mode TEXT, partyId TEXT, category TEXT, items TEXT, billNo TEXT, discount INTEGER, gstRate INTEGER, label TEXT,
-    vehicle TEXT, nextService TEXT, note TEXT, updatedAt TEXT NOT NULL,
+    vehicle TEXT, nextService TEXT, patient TEXT, doctor TEXT, note TEXT, updatedAt TEXT NOT NULL,
     deleted INTEGER NOT NULL DEFAULT 0, dirty INTEGER NOT NULL DEFAULT 0
   );
   CREATE INDEX IF NOT EXISTS entries_date ON entries (date);
@@ -58,8 +58,9 @@ export const SCHEMA = `
 
 /** Columns added after the first release, by table. */
 const ADDED = {
-  // A garage's vehicle (JSON: number, model, km) and next service date.
-  entries: [['items', 'TEXT'], ['billNo', 'TEXT'], ['discount', 'INTEGER'], ['gstRate', 'INTEGER'], ['label', 'TEXT'], ['vehicle', 'TEXT'], ['nextService', 'TEXT']],
+  // A garage's vehicle (JSON: number, model, km) and next service date; a pharmacy's patient and doctor.
+  entries: [['items', 'TEXT'], ['billNo', 'TEXT'], ['discount', 'INTEGER'], ['gstRate', 'INTEGER'], ['label', 'TEXT'], ['vehicle', 'TEXT'], ['nextService', 'TEXT'],
+    ['patient', 'TEXT'], ['doctor', 'TEXT']],
   parties: [['partyType', 'TEXT'], ['dueDate', 'TEXT'], ['shareToken', 'TEXT'], ['village', 'TEXT'], ['gstin', 'TEXT'], ['interestRate', 'REAL'], ['priceLevel', 'TEXT']],
   // A product's company and low-stock level, for a fertilizer shop's reports (filled at the next catalog refresh).
   catalog: [['brand', 'TEXT'], ['lowStock', 'INTEGER'], ['dealerPrice', 'INTEGER']],

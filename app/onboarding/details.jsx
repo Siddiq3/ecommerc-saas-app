@@ -32,7 +32,7 @@ export default function Details() {
   const t = useT();
   // Khata only: no website, so no store link to choose. One is still needed to save the shop; it is made from the
   // name plus a random tail (a clash is near impossible) and stays hidden until the owner starts a store.
-  const books = ['books', 'agri', 'garage'].includes(draft.usage);
+  const books = ['books', 'agri', 'garage', 'pharmacy'].includes(draft.usage);
   const [tail] = useState(() => Math.random().toString(36).slice(2, 7));
 
   const [touched, setTouched] = useState({});

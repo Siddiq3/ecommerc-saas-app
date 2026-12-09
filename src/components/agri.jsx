@@ -49,7 +49,7 @@ const GST_OPTIONS = BOOK_GST_RATES.map((r) => ({ value: r, label: `${r}%` }));
  *
  * `value` holds the text being typed: { hsn, gstRate, batch, mfg, expiry } with months as MM/YYYY.
  */
-export const AgriItemFields = ({ kind, value, onChange, errors = {}, stock = [], item, qty, today }) => {
+export const AgriItemFields = ({ kind, value, onChange, errors = {}, stock = [], item, qty, today, pharmacy, stripLine }) => {
   const t = useT();
   const set = (patch) => onChange({ ...value, ...patch });
   const inward = INWARD_KINDS.includes(kind);
@@ -67,6 +67,20 @@ export const AgriItemFields = ({ kind, value, onChange, errors = {}, stock = [],
       </Row>
       <Label style={styles.label}>{t('GST in the price')}</Label>
       <FilterChips options={GST_OPTIONS} value={value.gstRate} onChange={(r) => set({ gstRate: r })} style={styles.chips} />
+      {pharmacy ? (
+        <>
+          {stripLine ? (
+            <Field label={t('Tablets in a strip')} value={value.pack} onChangeText={(v) => set({ pack: v.replace(/\D/g, '') })}
+              keyboardType="number-pad" maxLength={4} placeholder="10" error={errors.pack} latin voice={false}
+              hint={t('Buy by the strip, sell loose tablets: stock is counted in tablets.')} />
+          ) : null}
+          <Label style={styles.label}>{t('Schedule')}</Label>
+          <FilterChips
+            options={[{ value: 'none', label: t('None') }, { value: 'H', label: 'H' }, { value: 'H1', label: 'H1' }]}
+            value={value.schedule ?? 'none'} onChange={(v) => set({ schedule: v === 'none' ? null : v })} style={styles.chips} />
+          {value.schedule ? <Caption style={styles.warn}>{t('Prescription needed. Add the patient and doctor on the bill.')}</Caption> : null}
+        </>
+      ) : null}
 
       {choices.length ? (
         <>

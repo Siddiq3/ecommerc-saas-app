@@ -38,7 +38,7 @@ export default function Account() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { user, business, businessId, signOut, refreshUser } = useAuth();
-  const { status, refresh, books, agri, garage, setUsage } = usePlan();
+  const { status, refresh, books, agri, pharmacy, garage, setUsage } = usePlan();
   const [busy, setBusy] = useState(false);
   const { locale, t } = useLocale();
 
@@ -56,13 +56,21 @@ export default function Account() {
     }
   };
 
-  const fertilizerOption = !agri && !garage && business?.role === 'owner' ? (
-    <Item icon="leaf-outline" label={t('Fertilizer, seeds & pesticides shop')} disabled={busy} onPress={() => RNAlert.alert(
-      t('Fertilizer, seeds & pesticides shop'),
+  // GST billing with batch stock, for a fertilizer shop or a pharmacy: the owner can switch to the other one. A garage
+  // keeps to its own mode.
+  const modeOption = (usage, icon, label) => (!garage && business?.role === 'owner' ? (
+    <Item icon={icon} label={t(label)} disabled={busy} onPress={() => RNAlert.alert(
+      t(label),
       t('Your website will be closed. Your bills and stock stay. Existing trial or plan time carries over. Eligible shops get a 3-day trial.'),
-      [{ text: t('Cancel'), style: 'cancel' }, { text: t('Continue'), onPress: () => changeMode('agri') }],
+      [{ text: t('Cancel'), style: 'cancel' }, { text: t('Continue'), onPress: () => changeMode(usage) }],
     )} />
-  ) : null;
+  ) : null);
+  const fertilizerOption = (
+    <>
+      {agri && !pharmacy ? null : modeOption('agri', 'leaf-outline', 'Fertilizer, seeds & pesticides shop')}
+      {pharmacy ? null : modeOption('pharmacy', 'medkit-outline', 'Medical shop / pharmacy')}
+    </>
+  );
 
   const garageOption = !garage && !agri && business?.role === 'owner' ? (
     <Item icon="construct-outline" label={t('Bike & car garage')} disabled={busy} onPress={() => RNAlert.alert(

@@ -297,9 +297,16 @@ export const updateBusinessSchema = z
     faviconKey: objectKey.optional(),
     /** Printed on GST bills; blank when the store is not GST-registered. */
     gstin: gstinNumber.optional().or(z.literal('')),
-    /** A fertilizer shop's dealer licences (usage 'agri'), printed on every bill; '' clears one. */
+    /**
+     * Licences printed on every bill; '' clears one. A fertilizer shop's dealer licences (usage 'agri'); a pharmacy's
+     * drug licences, Form 20 and Form 21 (usage 'pharmacy'), and its registered pharmacist.
+     */
     licences: z
-      .object({ fertilizer: licenceNumber, pesticide: licenceNumber, seed: licenceNumber })
+      .object({
+        fertilizer: licenceNumber, pesticide: licenceNumber, seed: licenceNumber,
+        drug20: licenceNumber, drug21: licenceNumber,
+        pharmacist: z.string().trim().max(60, 'Name is too long').regex(/^[\p{L}\p{M} .'-]*$/u, 'Use letters in the name').optional(),
+      })
       .strict()
       .optional(),
     contact: z
