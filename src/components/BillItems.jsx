@@ -16,6 +16,7 @@ import { findByCode, lineFor, lookupCode, suggest } from '../lib/productCache.js
 import { useBook } from '../state/book.jsx';
 import { AgriItemFields } from './agri.jsx';
 import { monthText, parseMonth } from '../lib/agri.js';
+import { LABOUR_PRESETS } from '../lib/garage.js';
 
 /** "M / Red" from a variant's attributes ({ Size: 'M', Colour: 'Red' }). */
 const variantLabel = (v) => Object.values(v.attributes ?? {}).join(' / ') || v.sku || '—';
@@ -104,7 +105,7 @@ export const ItemList = ({ items, onEdit, onRemove, onAdd, error }) => {
               <Touchable onPress={() => onEdit(i)} style={styles.row} accessibilityLabel={`${item.name} ${formatMoney(itemTotal(item))}`}>
                 <View style={{ flex: 1 }}>
                   <Body numberOfLines={1}>{item.name}</Body>
-                  <Caption>{lineDetail(t, item)}</Caption>
+                  <Caption>{item.labour ? `${t('Labour')} · ${lineDetail(t, item)}` : lineDetail(t, item)}</Caption>
                 </View>
                 <Body style={type.money}>{formatMoney(itemTotal(item))}</Body>
                 <Touchable onPress={() => onRemove(i)} accessibilityLabel={t('Remove {name}', { name: item.name })} style={styles.remove} hitSlop={8}>
@@ -143,7 +144,11 @@ const PACK = /^\d{1,4}$/;
  * `agri`, for a fertilizer shop: { kind, stock, today, last } — the entry's kind, stock by batch, today, and a
  * function giving a product's last HSN and slab. The line then also takes HSN, GST slab and batch.
  */
-export const ItemSheet = ({ visible, item, onClose, onSave, onQuickAdd, onScan, agri }) => {
+/**
+ * `garage`, for a bike or car garage: { prices } — the last price billed for each line name. The line is then a part
+ * or labour (work done, no stock), and labour has one-tap job names.
+ */
+export const ItemSheet = ({ visible, item, onClose, onSave, onQuickAdd, onScan, agri, garage }) => {
   const t = useT();
   const router = useRouter();
   const { businessId } = useAuth();
@@ -162,6 +167,7 @@ export const ItemSheet = ({ visible, item, onClose, onSave, onQuickAdd, onScan, 
   const [baseName, setBaseName] = useState('');
   const [errors, setErrors] = useState({});
   const [extra, setExtra] = useState(agriText(null));
+  const [labour, setLabour] = useState(false);
   const search = useProductSearch(businessId, visible && source === 'products');
 
   // Billing by item code: each code typed (or sent by a USB/Bluetooth scanner, which types and presses Enter) puts
@@ -227,6 +233,7 @@ export const ItemSheet = ({ visible, item, onClose, onSave, onQuickAdd, onScan, 
     setVariantId(item?.variantId ?? null);
     setVariants(null);
     setExtra(agriText(item));
+    setLabour(Boolean(item?.labour));
     setCode('');
     setHints([]);
     setCodeNote(null);
@@ -241,6 +248,7 @@ export const ItemSheet = ({ visible, item, onClose, onSave, onQuickAdd, onScan, 
     setAmount('');
     setVariantId(null);
     setVariants(product.hasVariants ? [] : null);
+    setLabour(false);
     if (agri) setExtra((x) => ({ ...x, ...agriText(agri.last({ productId: product.productId, name: product.name })), batch: '', mfg: '', expiry: '' }));
     setErrors({});
     setSource('type');
@@ -313,6 +321,7 @@ export const ItemSheet = ({ visible, item, onClose, onSave, onQuickAdd, onScan, 
       ...(byAmount ? { total: parsedAmount.data } : {}),
       ...(pack ? { pack } : {}),
       ...(agri?.pharmacy && extra.schedule ? { schedule: extra.schedule } : {}),
+      ...(garage && labour ? { labour: true } : {}),
     };
     const result = bookItemSchema.safeParse(line);
     if (!result.success) {
@@ -408,11 +417,25 @@ export const ItemSheet = ({ visible, item, onClose, onSave, onQuickAdd, onScan, 
         </>
       ) : (
         <>
+          {garage ? (
+            <FilterChips options={[{ value: 'part', label: t('Part') }, { value: 'labour', label: t('Labour') }]} value={labour ? 'labour' : 'part'}
+              onChange={(v) => { setLabour(v === 'labour'); if (v === 'labour') { setUnit('pcs'); setAmount(''); } }} style={styles.source} />
+          ) : null}
+          {garage && labour ? (
+            <FilterChips options={LABOUR_PRESETS.map((job) => ({ value: job, label: job }))} value={name}
+              onChange={(job) => {
+                setName(job);
+                setProductId(null); setVariantId(null); setVariants(null);
+                const last = garage.prices?.get(job.toLowerCase());
+                if (last) setPrice(String(toMajor(last)));
+                setErrors((e) => ({ ...e, name: undefined }));
+              }} style={styles.units} />
+          ) : null}
           <Field
-            label={t('Item name')}
+            label={garage && labour ? t('Work done') : t('Item name')}
             value={name}
             onChangeText={(v) => { setName(v); setProductId(null); setVariantId(null); setVariants(null); setErrors((e) => ({ ...e, name: undefined })); }}
-            placeholder={t('Like Cotton saree, Shirt cloth')}
+            placeholder={garage ? (labour ? t('Like Water wash, Bore charges') : t('Like Clutch plate, Engine oil')) : t('Like Cotton saree, Shirt cloth')}
             maxLength={80}
             autoFocus={!item && !quick}
             error={errors.name}
@@ -449,7 +472,7 @@ export const ItemSheet = ({ visible, item, onClose, onSave, onQuickAdd, onScan, 
               error={errors.price}
             />
           </Row>
-          {loose ? (
+          {loose && !(garage && labour) ? (
             <>
               <FilterChips options={QUICK_QTY[unit].map(([value, label]) => ({ value, label }))} value={!byAmount && parsedQty ? formatQty(parsedQty) : null}
                 onChange={changeQty} style={styles.units} />
@@ -466,9 +489,13 @@ export const ItemSheet = ({ visible, item, onClose, onSave, onQuickAdd, onScan, 
               />
             </>
           ) : null}
-          <Caption style={styles.label}>{t('Unit')}</Caption>
-          <FilterChips options={units.map((u) => ({ value: u, label: UNIT_LABELS[u] }))} value={unit}
-            onChange={changeUnit} style={styles.units} />
+          {garage && labour ? null : (
+            <>
+              <Caption style={styles.label}>{t('Unit')}</Caption>
+              <FilterChips options={units.map((u) => ({ value: u, label: UNIT_LABELS[u] }))} value={unit}
+                onChange={changeUnit} style={styles.units} />
+            </>
+          )}
           {agri ? (
             <AgriItemFields kind={agri.kind} value={extra} onChange={(v) => { setExtra(v); setErrors((e) => ({ ...e, hsn: undefined, batch: undefined, mfg: undefined, expiry: undefined, pack: undefined })); }}
               errors={errors} stock={agri.stock} today={agri.today} pharmacy={agri.pharmacy} stripLine={stripLine}

@@ -1,10 +1,10 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { AppState } from 'react-native';
 import { isEntitled } from '@storeflick/shared';
-import { GST_BOOK_USAGES } from '@storeflick/validation';
 import { businesses, subscription } from '../api/endpoints.js';
 import { readShopPlan, saveShopPlan } from '../api/storage.js';
 import { useAuth } from './auth.jsx';
+import { GST_BOOK_USAGES, OFFLINE_USAGES, PAID_OFFLINE_USAGES } from '@storeflick/validation';
 
 /**
  * Subscription state: what the merchant's account is entitled to, as the server says.
@@ -50,7 +50,7 @@ export const PlanProvider = ({ children }) => {
   const saved = cached && cached.businessId === businessId ? cached : null;
   const status = current ?? (saved?.plan_status ? saved : null);
   const usage = current?.usage ?? saved?.usage;
-  const deadline = GST_BOOK_USAGES.includes(usage)
+  const deadline = PAID_OFFLINE_USAGES.includes(usage)
     ? Date.parse(status?.offlineAccessEndsAt ?? (status?.plan_status === 'trial_active' ? status.trialEndsAt : ''))
     : NaN;
   useEffect(() => {
@@ -150,10 +150,10 @@ export const PlanProvider = ({ children }) => {
       /** Null until the first successful load, so screens can hold rather than flash the lock. */
       entitled: planStatus === null ? null : isEntitled(planStatus),
       needsOnboarding: Boolean(status?.needsOnboarding),
-      /** No online store: khata only ('books'), a fertilizer shop ('agri') or a pharmacy. Hides orders, the storefront and Instagram. */
-      books: usage === 'books' || GST_BOOK_USAGES.includes(usage),
-      /** Khata only: bills, khata and expenses, free and never locked. */
-      free: usage === 'books',
+      /** No online store: khata only ('books'), a fertilizer shop ('agri'), a pharmacy or a garage. Hides orders, the storefront and Instagram. */
+      books: OFFLINE_USAGES.includes(usage),
+      /** Khata only or a garage: free and never locked (with ads). */
+      free: usage === 'books' || usage === 'garage',
       /** A fertilizer, seed and pesticide shop: GST billing with batches, licences and reports; a trial, then a plan. */
       agri: GST_BOOK_USAGES.includes(usage),
       /**
@@ -161,6 +161,10 @@ export const PlanProvider = ({ children }) => {
        * Schedule H/H1 and loose tablets. `agri && !pharmacy` is a fertilizer shop: crop-season credit, dealer licences.
        */
       pharmacy: usage === 'pharmacy',
+      /** A bike or car garage: job bills with parts and labour, the vehicle, estimates and service reminders; free, with ads. */
+      garage: usage === 'garage',
+      /** No online store but paid for (a trial, then a plan): a fertilizer shop or a pharmacy. */
+      paidBooks: PAID_OFFLINE_USAGES.includes(usage),
       refresh,
       setUsage,
     };

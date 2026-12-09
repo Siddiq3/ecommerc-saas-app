@@ -16,6 +16,7 @@ import { HELP_C } from './strings-help-c.js';
 import { HELP_D } from './strings-help-d.js';
 import { RESTAURANT } from './strings-restaurant.js';
 import { AGRI } from './strings-agri.js';
+import { GARAGE } from './strings-garage.js';
 
 export const ORDER = ['hi', 'ta', 'te', 'kn', 'ml', 'mr', 'bn', 'gu'];
 
@@ -32,6 +33,7 @@ export const STRINGS = {
   ...HELP_D,
   ...RESTAURANT,
   ...AGRI,
+  ...GARAGE,
   // Tabs
   'Home': ['होम', 'முகப்பு', 'హోమ్', 'ಮುಖಪುಟ', 'ഹോം', 'होम', 'হোম', 'હોમ'],
   'Social': ['सोशल', 'சமூகம்', 'సోషల్', 'ಸೋಶಿಯಲ್', 'സോഷ്യൽ', 'सोशल', 'সোশ্যাল', 'સોશિયલ'],

@@ -13,6 +13,7 @@ import { formatDate, formatMoney, initials } from '../lib/format.js';
 import { readDay, readPaidWithBill, readParties } from '../lib/bookQueries.js';
 import { billHeader, billHtml, dueOnBill, receiptHtml, upiLink } from '../lib/bookPrint.js';
 import { agriBillHtml } from '../lib/agriPrint.js';
+import { garageBillHtml } from '../lib/garagePrint.js';
 import { usePlan } from '../state/plan.jsx';
 import { qrSvg } from '../lib/qr.js';
 import { useToast } from './Toast.jsx';
@@ -37,6 +38,7 @@ export const KIND_LABELS = {
   salesReturn: msg('Sales return'),
   purchaseReturn: msg('Return to supplier'),
   openingStock: msg('Opening stock'),
+  estimate: msg('Estimate'),
 };
 export const MODE_LABELS = { cash: msg('Cash'), upi: msg('UPI'), credit: msg('Credit') };
 export const CATEGORY_LABELS = {
@@ -493,7 +495,7 @@ export const useBillPrinting = () => {
   const toast = useToast();
   const shop = useShop();
   const { db } = useBook();
-  const { agri } = usePlan();
+  const { agri, garage } = usePlan();
   const [busy, setBusy] = useState(null);
 
   const prepare = async (entry) => {
@@ -511,11 +513,15 @@ export const useBillPrinting = () => {
 
   const shareBill = (entry, partyName) => run('share', async () => {
     const { paid, qr } = await prepare(entry);
-    // A fertilizer shop's bill carries its licences, the farmer's village and each line's HSN, batch and expiry.
-    const party = agri && entry.partyId ? await db.getFirstAsync('SELECT * FROM parties WHERE partyId = ?', [entry.partyId]) : null;
-    const html = agri
-      ? agriBillHtml({ store: shop, entry, party: party ?? (partyName ? { name: partyName } : null), paid, qr })
-      : billHtml({ store: shop, entry, partyName, paid, qr });
+    // A fertilizer shop's bill carries its licences, the farmer's village and each line's HSN, batch and expiry; a
+    // garage's, the vehicle, parts and labour apart, and the next service date (an estimate prints the same way).
+    const party = (agri || garage) && entry.partyId ? await db.getFirstAsync('SELECT * FROM parties WHERE partyId = ?', [entry.partyId]) : null;
+    const named = party ?? (partyName ? { name: partyName } : null);
+    const html = garage || entry.kind === 'estimate'
+      ? garageBillHtml({ store: shop, entry, party: named, paid, qr })
+      : agri
+        ? agriBillHtml({ store: shop, entry, party: named, paid, qr })
+        : billHtml({ store: shop, entry, partyName, paid, qr });
     const { uri } = await Print.printToFileAsync({ html });
     await Sharing.shareAsync(uri, { mimeType: 'application/pdf', dialogTitle: t('Share bill'), UTI: 'com.adobe.pdf' });
   });

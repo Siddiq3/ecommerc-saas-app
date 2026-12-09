@@ -128,7 +128,7 @@ export const saveBusinessId = async (businessId) => write(BUSINESS, businessId ?
 export const readShopPlan = async (businessId) => {
   if (!businessId) return null;
   const value = await read(`sk.usage.${businessId}`);
-  if (['agri', 'pharmacy', 'books', 'store'].includes(value)) return { usage: value, businessId };
+  if (['agri', 'pharmacy', 'books', 'store', 'garage'].includes(value)) return { usage: value, businessId };
   try {
     const cached = JSON.parse(value);
     return cached?.businessId === businessId ? cached : null;

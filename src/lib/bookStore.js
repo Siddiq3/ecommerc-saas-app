@@ -1,7 +1,7 @@
 import { dayKey, repeatDays, repeatId } from './book.js';
 
 /** Local SQLite records shared by the book provider and persistence checks. */
-export const ENTRY_COLS = ['entryId', 'kind', 'date', 'amount', 'mode', 'partyId', 'category', 'items', 'billNo', 'discount', 'gstRate', 'label', 'patient', 'doctor', 'note', 'updatedAt', 'deleted'];
+export const ENTRY_COLS = ['entryId', 'kind', 'date', 'amount', 'mode', 'partyId', 'category', 'items', 'billNo', 'discount', 'gstRate', 'label', 'vehicle', 'nextService', 'patient', 'doctor', 'note', 'updatedAt', 'deleted'];
 export const PARTY_COLS = ['partyId', 'name', 'mobile', 'partyType', 'dueDate', 'shareToken', 'village', 'gstin', 'interestRate', 'priceLevel', 'note', 'updatedAt', 'deleted'];
 export const STAFF_COLS = ['staffId', 'name', 'mobile', 'wageType', 'wage', 'note', 'updatedAt', 'deleted'];
 export const ATTENDANCE_COLS = ['attendanceId', 'staffId', 'date', 'status', 'updatedAt', 'deleted'];
@@ -19,7 +19,7 @@ export const SCHEMA = `
   CREATE TABLE IF NOT EXISTS entries (
     entryId TEXT PRIMARY KEY NOT NULL, kind TEXT NOT NULL, date TEXT NOT NULL, amount INTEGER NOT NULL,
     mode TEXT, partyId TEXT, category TEXT, items TEXT, billNo TEXT, discount INTEGER, gstRate INTEGER, label TEXT,
-    patient TEXT, doctor TEXT, note TEXT, updatedAt TEXT NOT NULL,
+    vehicle TEXT, nextService TEXT, patient TEXT, doctor TEXT, note TEXT, updatedAt TEXT NOT NULL,
     deleted INTEGER NOT NULL DEFAULT 0, dirty INTEGER NOT NULL DEFAULT 0
   );
   CREATE INDEX IF NOT EXISTS entries_date ON entries (date);
@@ -58,7 +58,9 @@ export const SCHEMA = `
 
 /** Columns added after the first release, by table. */
 const ADDED = {
-  entries: [['items', 'TEXT'], ['billNo', 'TEXT'], ['discount', 'INTEGER'], ['gstRate', 'INTEGER'], ['label', 'TEXT'], ['patient', 'TEXT'], ['doctor', 'TEXT']],
+  // A garage's vehicle (JSON: number, model, km) and next service date; a pharmacy's patient and doctor.
+  entries: [['items', 'TEXT'], ['billNo', 'TEXT'], ['discount', 'INTEGER'], ['gstRate', 'INTEGER'], ['label', 'TEXT'], ['vehicle', 'TEXT'], ['nextService', 'TEXT'],
+    ['patient', 'TEXT'], ['doctor', 'TEXT']],
   parties: [['partyType', 'TEXT'], ['dueDate', 'TEXT'], ['shareToken', 'TEXT'], ['village', 'TEXT'], ['gstin', 'TEXT'], ['interestRate', 'REAL'], ['priceLevel', 'TEXT']],
   // A product's company and low-stock level, for a fertilizer shop's reports (filled at the next catalog refresh).
   catalog: [['brand', 'TEXT'], ['lowStock', 'INTEGER'], ['dealerPrice', 'INTEGER']],
@@ -76,7 +78,7 @@ export const migrate = async (db) => {
 };
 
 /** Columns that hold a list, kept as JSON text in SQLite. */
-const JSON_COLS = new Set(['items']);
+const JSON_COLS = new Set(['items', 'vehicle']);
 const fromColumn = (col, value) => {
   if (!JSON_COLS.has(col) || typeof value !== 'string') return value;
   try { return JSON.parse(value); } catch { return null; }
@@ -84,7 +86,11 @@ const fromColumn = (col, value) => {
 const toColumn = (col, value) => (JSON_COLS.has(col) && value != null && typeof value !== 'string' ? JSON.stringify(value) : value);
 
 /** A stored row with its lists decoded, for the screens. */
-export const decodeRow = (row) => (row && typeof row.items === 'string' ? { ...row, items: fromColumn('items', row.items) } : row);
+export const decodeRow = (row) => {
+  if (!row) return row;
+  const out = typeof row.items === 'string' ? { ...row, items: fromColumn('items', row.items) } : row;
+  return typeof out.vehicle === 'string' ? { ...out, vehicle: fromColumn('vehicle', out.vehicle) } : out;
+};
 
 /** A row as the API wants it: no local flags, no nulls for absent optional fields. */
 export const toWire = (row, cols) => {

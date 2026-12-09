@@ -12,8 +12,8 @@ import { colors, radius, space } from '../../src/theme.js';
 
 /**
  * Step 2 — what the app is for. The online store (a free trial, then a plan), bills, khata and expenses only,
- * which are free and never lock, or a fertilizer shop's GST billing (a trial, then a plan). The last two skip the
- * store link, what-you-sell and design steps.
+ * which are free and never lock, a fertilizer shop's GST billing (a trial, then a plan), or a garage's job billing (free,
+ * like khata only). The last three skip the store link, what-you-sell and design steps.
  */
 const CHOICES = [
   {
@@ -35,6 +35,12 @@ const CHOICES = [
     text: msg('GST billing like Tally: batch and expiry stock, licences on bills, GST reports, farmer credit. No website. 3-day free trial.'),
   },
   {
+    id: 'garage',
+    icon: 'construct-outline',
+    title: msg('Bike & car garage'),
+    text: msg('Job bills with parts and labour, vehicle number and km, estimates and service reminders. Free. No website.'),
+  },
+  {
     id: 'pharmacy',
     icon: 'medkit-outline',
     title: msg('Medical shop / pharmacy'),
@@ -48,7 +54,7 @@ export default function Usage() {
   const { draft, update } = useOnboarding();
   const t = useT();
 
-  const next = () => router.push(['books', 'agri', 'pharmacy'].includes(draft.usage) ? '/onboarding/details' : '/onboarding/category');
+  const next = () => router.push(['books', 'agri', 'garage', 'pharmacy'].includes(draft.usage) ? '/onboarding/details' : '/onboarding/category');
 
   return (
     <StepScreen

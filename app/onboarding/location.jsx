@@ -44,14 +44,14 @@ export default function Location() {
       from={0.58}
       progress={0.7}
       title="Where are you based?"
-      subtitle={['books', 'agri', 'pharmacy'].includes(draft.usage) ? t('Printed on your bills.') : "Add your business address so customers know who they're buying from."}
+      subtitle={['books', 'agri', 'garage', 'pharmacy'].includes(draft.usage) ? t('Printed on your bills.') : "Add your business address so customers know who they're buying from."}
       onBack={() => router.back()}
       footer={
         <Button
           title="Continue"
           size="lg"
           disabled={!result.ok}
-          onPress={() => router.push(['books', 'agri', 'pharmacy'].includes(draft.usage) ? '/onboarding/building' : '/onboarding/design')}
+          onPress={() => router.push(['books', 'agri', 'garage', 'pharmacy'].includes(draft.usage) ? '/onboarding/building' : '/onboarding/design')}
         />
       }
     >

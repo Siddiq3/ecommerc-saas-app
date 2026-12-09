@@ -38,7 +38,7 @@ export default function Account() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { user, business, businessId, signOut, refreshUser } = useAuth();
-  const { status, refresh, books, agri, pharmacy, setUsage } = usePlan();
+  const { status, refresh, books, agri, pharmacy, garage, setUsage } = usePlan();
   const [busy, setBusy] = useState(false);
   const { locale, t } = useLocale();
 
@@ -56,8 +56,9 @@ export default function Account() {
     }
   };
 
-  // GST billing with batch stock, for a fertilizer shop or a pharmacy: the owner can switch to the other one.
-  const modeOption = (usage, icon, label) => (business?.role === 'owner' ? (
+  // GST billing with batch stock, for a fertilizer shop or a pharmacy: the owner can switch to the other one. A garage
+  // keeps to its own mode.
+  const modeOption = (usage, icon, label) => (!garage && business?.role === 'owner' ? (
     <Item icon={icon} label={t(label)} disabled={busy} onPress={() => RNAlert.alert(
       t(label),
       t('Your website will be closed. Your bills and stock stay. Existing trial or plan time carries over. Eligible shops get a 3-day trial.'),
@@ -70,6 +71,14 @@ export default function Account() {
       {pharmacy ? null : modeOption('pharmacy', 'medkit-outline', 'Medical shop / pharmacy')}
     </>
   );
+
+  const garageOption = !garage && !agri && business?.role === 'owner' ? (
+    <Item icon="construct-outline" label={t('Bike & car garage')} disabled={busy} onPress={() => RNAlert.alert(
+      t('Bike & car garage'),
+      t('Job bills with parts and labour, vehicle number and km, estimates and service reminders. Free. Your website will be closed; your bills stay.'),
+      [{ text: t('Cancel'), style: 'cancel' }, { text: t('Continue'), onPress: () => changeMode('garage') }],
+    )} />
+  ) : null;
 
   /** The online store on or off. Off closes it to customers at once; products, orders and settings are kept. */
   const switchStore = () => {
@@ -195,13 +204,15 @@ export default function Account() {
             <Item icon="ribbon-outline" label={t('Shop licences & GST')} onPress={() => router.push('/settings/licences')} />
           ) : null}
           {agri ? <Item icon="calculator-outline" label={t('GST & accounts')} onPress={() => router.push('/book/accounts')} /> : null}
+          {garage ? <Item icon="construct-outline" label={t('Service due & estimates')} onPress={() => router.push('/garage')} /> : null}
           <Item icon="book-outline" label={t('Bill book')} onPress={() => router.push('/book')} />
           <Item icon="people-outline" label={t('Khata')} onPress={() => router.push('/khata')} />
           <Item icon="calendar-outline" label={t('Staff attendance')} onPress={() => router.push('/staff')} />
           <Item icon="folder-outline" label={t('Categories')} onPress={() => router.push('/categories')} />
           {fertilizerOption}
-          {/* A fertilizer shop pays for its billing and has no website to start from here. */}
-          {agri ? null : <Item icon="globe-outline" label={t('Start online store')} disabled={busy} onPress={switchStore} last />}
+          {garageOption}
+          {/* A fertilizer shop pays for its billing, and a garage keeps its job bills: neither starts a website from here. */}
+          {agri || garage ? null : <Item icon="globe-outline" label={t('Start online store')} disabled={busy} onPress={switchStore} last />}
         </Group>
       ) : (
       <Group title={t('Store')}>
@@ -238,6 +249,7 @@ export default function Account() {
           onPress={() => router.push('/settings/domain')}
         />
         {fertilizerOption}
+        {garageOption}
         <Item icon="power-outline" label={t('Turn off online store')} disabled={busy} onPress={switchStore} last />
       </Group>
       )}

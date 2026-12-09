@@ -20,7 +20,8 @@ import { addOrIncrement, applyPriceLevel, readDealerPrices } from '../../src/lib
 import { Sheet } from '../../src/components/Sheet.jsx';
 import { dayKey, ledgerSide } from '../../src/lib/book.js';
 import { msg } from '../../src/lib/i18n.js';
-import { nextBillNumber, readEntry, readExpenseLabels, readReceipt } from '../../src/lib/bookQueries.js';
+import { nextBillNumber, nextEstimateNumber, readEntry, readExpenseLabels, readGarage, readReceipt } from '../../src/lib/bookQueries.js';
+import { SERVICE_GAPS, addMonths, billFromEstimate, lastPrices, plateKey, plateText, vehicles } from '../../src/lib/garage.js';
 import { formatDate, formatMoney } from '../../src/lib/format.js';
 import { pickImage, takePhoto } from '../../src/lib/upload.js';
 import { newBookId, useBook, useBookQuery } from '../../src/state/book.jsx';
@@ -35,6 +36,11 @@ const GOODS = ['sale', 'purchase', 'salesReturn', 'purchaseReturn'];
 const RETURNS = ['salesReturn', 'purchaseReturn'];
 /** A fertilizer shop also enters the stock it started with, batch by batch. */
 const AGRI_KIND_CHOICES = [{ value: 'openingStock', label: msg('Opening stock') }];
+/** A garage also writes estimates: the job priced before the work, for the customer to approve. */
+const GARAGE_KIND_CHOICES = [{ value: 'estimate', label: msg('Estimate') }];
+/** Entries a garage notes the vehicle on. */
+const VEHICLE_KINDS = ['sale', 'salesReturn', 'estimate'];
+const estimateKind = 'estimate';
 /** The kinds offered at the top of a new entry; "Return" opens its own choice of which way. */
 const KIND_CHOICES = [
   { value: 'sale', label: msg('Bill') }, { value: 'purchase', label: msg('Purchase') },
@@ -53,7 +59,7 @@ const TITLES = {
   sale: msg('New bill'), expense: msg('New expense'), collection: msg('Payment received'),
   opening: msg('Starting cash'), due: msg('Old dues'),
   purchase: msg('New purchase'), salesReturn: msg('Sales return'), purchaseReturn: msg('Return to supplier'),
-  openingStock: msg('Opening stock'),
+  openingStock: msg('Opening stock'), estimate: msg('New estimate'),
 };
 const toDate = (day) => { const [y, m, d] = day.split('-').map(Number); return new Date(y, m - 1, d); };
 const GST_CHIPS = BOOK_GST_RATES.filter(Boolean).map((r) => ({ value: r, label: `${r}%` }));
@@ -66,7 +72,13 @@ export default function BookEntry() {
   const params = useLocalSearchParams();
   const { db, saveEntry, deleteEntry, saveReceipt, saveRepeat } = useBook();
   const labels = useBookQuery((db) => readExpenseLabels(db)) ?? [];
-  const { agri, pharmacy } = usePlan();
+  const { agri, pharmacy, garage } = usePlan();
+  // A garage's vehicles (to fill a returning one's model and customer) and the prices it last billed for each line.
+  const garageRows = useBookQuery((db) => (garage ? readGarage(db) : Promise.resolve(null)), [garage]);
+  const garageInfo = useRef(null);
+  if (garageRows && garageInfo.current?.rows !== garageRows) {
+    garageInfo.current = { rows: garageRows, prices: lastPrices(garageRows), vehicles: new Map(vehicles(garageRows).map((v) => [v.number, v])) };
+  }
   const agriBook = useAgriBook(agri, { exceptEntryId: params.entryId ? String(params.entryId) : undefined });
 
   const [existing, setExisting] = useState(null);
@@ -102,6 +114,13 @@ export default function BookEntry() {
   const longDate = (d) => formatDate(`${d}T00:00:00`, undefined, { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' });
   const [errors, setErrors] = useState({});
   const [supplierBillNo, setSupplierBillNo] = useState('');
+  // A garage's job: the vehicle (number, model, km) and, on a bill, the next service date.
+  const [plate, setPlate] = useState(params.vehicle ? plateText(String(params.vehicle)) : '');
+  const [model, setModel] = useState('');
+  const [km, setKm] = useState('');
+  const [nextService, setNextService] = useState(null);
+  // A bill made from an estimate: the estimate, removed once the bill is saved.
+  const [estimateSource, setEstimateSource] = useState(null);
   // Fixed for the life of the form: if a save fails after writing, trying again updates the
   // same records instead of adding the bill (or its part payment) a second time.
   const [ids] = useState(() => ({ entry: newBookId(), payment: newBookId() }));
@@ -143,6 +162,10 @@ export default function BookEntry() {
       setDate(e.date);
       setPatient(e.patient ?? '');
       setDoctor(e.doctor ?? '');
+      setPlate(e.vehicle?.number ? plateText(e.vehicle.number) : '');
+      setModel(e.vehicle?.model ?? '');
+      setKm(e.vehicle?.km != null ? String(e.vehicle.km) : '');
+      setNextService(e.nextService ?? null);
       const uri = await readReceipt(db, e.entryId);
       if (uri) setReceipt({ uri, picked: false });
       if (e.partyId) {
@@ -151,6 +174,32 @@ export default function BookEntry() {
       }
     });
   }, [db, params.entryId]);
+
+  // A bill from an estimate: its lines, customer and vehicle, dated today; the estimate goes once the bill is saved.
+  useEffect(() => {
+    if (!db || !params.fromEstimate || params.entryId) return;
+    readEntry(db, String(params.fromEstimate)).then(async (est) => {
+      if (!est || est.kind !== 'estimate' || est.deleted) return;
+      const bill = billFromEstimate(est, dayKey());
+      setEstimateSource(est);
+      setKind('sale');
+      setItems(bill.items);
+      setDiscount(bill.discount ? String(toMajor(bill.discount)) : '');
+      setGstRate(bill.gstRate ?? null);
+      setNote(bill.note ?? '');
+      setPlate(bill.vehicle?.number ? plateText(bill.vehicle.number) : '');
+      setModel(bill.vehicle?.model ?? '');
+      setKm(bill.vehicle?.km != null ? String(bill.vehicle.km) : '');
+      if (est.partyId) {
+        const p = await db.getFirstAsync('SELECT partyId, name, partyType FROM parties WHERE partyId = ?', [est.partyId]);
+        setParty(p ?? null);
+      }
+    });
+  }, [db, params.fromEstimate, params.entryId]);
+
+  // Opened for a known vehicle (from its history): its model comes back once the garage's book has loaded.
+  const vehicleModel = params.vehicle && !params.entryId ? garageInfo.current?.vehicles.get(String(params.vehicle))?.model : null;
+  useEffect(() => { if (vehicleModel) setModel((m) => m || vehicleModel); }, [vehicleModel]);
 
   const supplier = isSupplier(party);
   // Which khata column this entry lands in, for the colour of the simple form.
@@ -172,17 +221,21 @@ export default function BookEntry() {
   }, [navigation, existing, kind, supplier, simple, t]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const goods = GOODS.includes(kind);
-  // Lines of goods: bills, purchases, returns, and a fertilizer shop's opening stock (which moves no money).
-  const listed = goods || kind === 'openingStock';
+  const estimate = kind === 'estimate';
+  // Lines of goods: bills, purchases, returns, a fertilizer shop's opening stock and a garage's estimate (which move
+  // no money).
+  const listed = goods || kind === 'openingStock' || estimate;
+  const withVehicle = garage && VEHICLE_KINDS.includes(kind) && !simple;
+  const knownVehicle = withVehicle ? garageInfo.current?.vehicles.get(plateKey(plate)) : null;
   const modes = goods ? ['cash', 'upi', 'credit'] : ['cash', 'upi'];
   const hasMode = goods || kind === 'expense' || kind === 'collection';
   const needsParty = kind === 'collection' || kind === 'due' || (goods && mode === 'credit');
   // An expense can name the supplier it paid; every other entry with a party names a customer.
-  const showParty = needsParty || goods || kind === 'expense';
+  const showParty = needsParty || goods || kind === 'expense' || estimate;
   const pickType = ['expense', 'purchase', 'purchaseReturn'].includes(kind) || (kind === 'due' && supplier) ? 'supplier' : 'customer';
   const productEntry = listed && !simple && !(goods && amountOnly);
   const itemized = productEntry && items.length > 0;
-  const discountPaise = itemized && goods && discount.trim() ? rupeesText('Discount').safeParse(discount) : null;
+  const discountPaise = itemized && (goods || estimate) && discount.trim() ? rupeesText('Discount').safeParse(discount) : null;
   const billTotal = itemsTotal(items) - (discountPaise?.success ? discountPaise.data : 0);
   const splitPay = !existing && !simple && kind === 'sale' && mode === 'credit';
   // Switching kind keeps what still makes sense: no credit outside goods, and a customer is
@@ -218,6 +271,12 @@ export default function BookEntry() {
       setErrors({ paidNow: t('Paid now must be less than the bill. If it is all paid, choose Cash or UPI.') });
       return;
     }
+    const kmText = km.trim().replace(/,/g, '');
+    if (withVehicle && !plate.trim() && (model.trim() || kmText)) { setErrors({ vehicle: t('Enter the vehicle number, like AP 39 AB 1234') }); return; }
+    if (withVehicle && kmText && !/^\d{1,7}$/.test(kmText)) { setErrors({ km: t('Enter the km reading, like 42150') }); return; }
+    const vehicle = withVehicle && plate.trim()
+      ? { number: plate, ...(model.trim() ? { model: model.trim() } : {}), ...(kmText ? { km: Number(kmText) } : {}) }
+      : null;
     const lines = itemized && agri && agriBook ? fillAgriLines(items, { kind, stock: agriBook.stock, today: agriBook.today, last: agriBook.last }) : items;
     const rx = pharmacy && (kind === 'sale' || kind === 'salesReturn');
     // Schedule H1 medicines go in a register with the patient and the prescribing doctor.
@@ -231,10 +290,13 @@ export default function BookEntry() {
       date,
       amount: parsed.data,
       ...(itemized ? { items: lines } : {}),
-      ...(itemized && goods && discountPaise?.data ? { discount: discountPaise.data } : {}),
+      ...(itemized && (goods || estimate) && discountPaise?.data ? { discount: discountPaise.data } : {}),
       ...(kind === 'sale' ? { billNo: existing?.billNo ?? await nextBillNumber(db, date) } : {}),
+      ...(estimate ? { billNo: existing?.billNo ?? await nextEstimateNumber(db, date) } : {}),
+      ...(vehicle ? { vehicle } : {}),
+      ...(vehicle && kind === 'sale' && nextService ? { nextService } : {}),
       ...(kind !== 'sale' && goods && supplierBillNo.trim() ? { billNo: supplierBillNo.trim() } : {}),
-      ...(goods && gstRate && (!agri || existing?.gstRate) ? { gstRate } : {}),
+      ...((goods || estimate) && gstRate && (!agri || existing?.gstRate) ? { gstRate } : {}),
       ...(hasMode ? { mode: modes.includes(mode) ? mode : 'cash' } : {}),
       ...(showParty && party ? { partyId: party.partyId } : {}),
       ...(kind === 'expense' && category ? { category } : {}),
@@ -253,10 +315,14 @@ export default function BookEntry() {
         ...(next.category ? { category: t('Choose what the expense was for') } : {}),
         ...(next.amount ? { amount: itemized ? t('The items add up to ₹0. Check the prices.') : t('Enter an amount, like 250 or 99.50') } : {}),
         ...(next.items ? { items: t('Check the items on this bill') } : {}),
+        ...(next.vehicle ? { vehicle: t('Enter the vehicle number, like AP 39 AB 1234') } : {}),
+        ...(next.nextService ? { nextService: t('The next service must be after the bill date') } : {}),
       });
       return;
     }
     await saveEntry(result.data);
+    // The estimate became this bill: it leaves the estimates list (on every phone).
+    if (estimateSource && kind === 'sale') await deleteEntry(estimateSource).catch(() => undefined);
     // Part paid at the counter: the bill goes on credit in full, and what was paid comes off at once.
     if (paid) {
       await saveEntry({
@@ -266,6 +332,12 @@ export default function BookEntry() {
     }
     if (receipt?.picked) await saveReceipt(result.data.entryId, receipt.uri).catch(() => toast.error(t('The photo could not be saved.')));
     if (repeat && !existing && kind === 'expense') await saveRepeat(newBookId(), result.data, Number(date.slice(8)), date.slice(0, 7));
+    // A new estimate opens again as saved, ready to share with the customer.
+    if (estimate && !existing) {
+      toast.success(t('Estimate saved'));
+      router.replace({ pathname: '/book/entry', params: { entryId: result.data.entryId } });
+      return;
+    }
     if (!existing && (result.data.partyId || goods)) {
       router.replace({ pathname: '/book/saved', params: { entryId: result.data.entryId } });
       return;
@@ -312,10 +384,10 @@ export default function BookEntry() {
     )}>
       {simple && khataSide ? <KhataStatusBar /> : null}
       <Alert message={saveError || deleteError ? t('Something went wrong. Try again.') : null} />
-      {!existing && !simple && !params.partyType && [...GOODS, 'expense', 'collection', 'openingStock'].includes(kind) ? (
+      {!existing && !simple && !params.partyType && !estimateSource && [...GOODS, 'expense', 'collection', 'openingStock', 'estimate'].includes(kind) ? (
         <>
           <FilterChips
-            options={(agri ? [...KIND_CHOICES, ...AGRI_KIND_CHOICES] : KIND_CHOICES).map((o) => ({ ...o, label: t(o.label) }))}
+            options={(agri ? [...KIND_CHOICES, ...AGRI_KIND_CHOICES] : garage ? [...KIND_CHOICES, ...GARAGE_KIND_CHOICES] : KIND_CHOICES).map((o) => ({ ...o, label: t(o.label) }))}
             value={RETURNS.includes(kind) ? 'return' : kind}
             onChange={(k) => changeKind(k === 'return' ? 'salesReturn' : k)}
             style={styles.kinds}
@@ -345,6 +417,44 @@ export default function BookEntry() {
           icon={<Ionicons name="add-circle-outline" size={16} color={colors.accent700} />} />
       ) : null}
 
+      {estimateSource ? (
+        <Caption style={styles.fromEstimate}>{t('From estimate {no}. The estimate is removed once this bill is saved.', { no: estimateSource.billNo ?? '' })}</Caption>
+      ) : null}
+
+      {withVehicle ? (
+        <>
+          <GroupLabel error={Boolean(errors.vehicle)}>{errors.vehicle ?? t('Vehicle')}</GroupLabel>
+          <Field latin voice={false}
+            label={t('Vehicle number')}
+            value={plate}
+            onChangeText={(v) => {
+              setPlate(v.toUpperCase());
+              setErrors((e) => ({ ...e, vehicle: undefined }));
+              // A vehicle seen before: its model and customer come back, so a regular's bill is a few taps.
+              const seen = garageInfo.current?.vehicles.get(plateKey(v));
+              if (seen && !existing) {
+                if (!model.trim() && seen.model) setModel(seen.model);
+                if (!party && seen.partyId) setParty({ partyId: seen.partyId, name: seen.partyName ?? '', partyType: 'customer' });
+              }
+            }}
+            placeholder={t('Like AP 39 AB 1234')}
+            autoCapitalize="characters"
+            autoCorrect={false}
+            maxLength={16}
+            hint={knownVehicle ? t('Last visit {date} · {n} bills', {
+              date: formatDate(`${knownVehicle.lastDate}T00:00:00`, undefined, { day: 'numeric', month: 'short', year: 'numeric' }), n: knownVehicle.visits,
+            }) : undefined}
+          />
+          <Row gap={space.sm} align="flex-start">
+            <Field label={t('Model (optional)')} value={model} onChangeText={setModel} placeholder={t('Like Splendor Plus')} maxLength={40}
+              containerStyle={{ flex: 1.4 }} />
+            <Field label={t('Km reading')} value={km} onChangeText={(v) => { setKm(v); setErrors((e) => ({ ...e, km: undefined })); }}
+              keyboardType="number-pad" maxLength={9} containerStyle={{ flex: 1 }} error={errors.km}
+              hint={knownVehicle?.km != null && !existing ? t('Last: {km} km', { km: knownVehicle.km }) : undefined} />
+          </Row>
+        </>
+      ) : null}
+
       {productEntry ? (
         <>
           <Button title={t('Scan')} variant="secondary" style={styles.scan} onPress={() => setScanning(true)}
@@ -356,7 +466,7 @@ export default function BookEntry() {
             onEdit={(i) => setItemIndex(i)}
             onRemove={(i) => setItems((list) => list.filter((_, n) => n !== i))}
           />
-          {itemized && goods ? (
+          {itemized && (goods || estimate) ? (
             <Field label={t('Discount (optional)')} value={discount} onChangeText={(v) => { setDiscount(v); setErrors((e) => ({ ...e, discount: undefined })); }}
               placeholder="0" keyboardType="decimal-pad" prefix="₹" error={errors.discount} />
           ) : null}
@@ -366,14 +476,14 @@ export default function BookEntry() {
           ) : null}
           {itemized ? (
             <View style={styles.totalBox}>
-              <Caption style={errors.amount ? { color: colors.danger } : null}>{errors.amount ?? t('Bill total (adds up from the items)')}</Caption>
+              <Caption style={errors.amount ? { color: colors.danger } : null}>{errors.amount ?? (estimate ? t('Estimated total') : t('Bill total (adds up from the items)'))}</Caption>
               <Body style={styles.totalFigure}>{formatMoney(billTotal)}</Body>
             </View>
           ) : null}
         </>
       ) : null}
 
-      {!simple && (shop.gstin || gstRate) && goods && !agri ? (
+      {!simple && (shop.gstin || gstRate) && (goods || estimate) && !agri ? (
         <>
           <GroupLabel>{t('GST in the price (optional)')}</GroupLabel>
           <FilterChips options={GST_CHIPS} value={gstRate} onChange={(r) => setGstRate(r === gstRate ? null : r)} style={styles.chips} />
@@ -385,6 +495,23 @@ export default function BookEntry() {
           <GroupLabel>{kind === 'sale' || kind === 'collection' ? t('Paid by customer') : t('Paid by')}</GroupLabel>
           <FilterChips options={chips(MODE_LABELS, modes)} value={mode} onChange={setMode} style={styles.chips} />
           {goods && mode === 'credit' ? <Caption style={styles.creditHint}>{t(CREDIT_HINTS[kind])}</Caption> : null}
+        </>
+      ) : null}
+
+      {withVehicle && kind === 'sale' && plate.trim() ? (
+        <>
+          <GroupLabel error={Boolean(errors.nextService)}>{errors.nextService ?? t('Next service')}</GroupLabel>
+          <FilterChips
+            options={[{ value: 0, label: t('None') }, ...SERVICE_GAPS.map((n) => ({ value: n, label: t(n === 1 ? 'In {n} month' : 'In {n} months', { n }) }))]}
+            value={!nextService ? 0 : SERVICE_GAPS.find((n) => addMonths(date, n) === nextService) ?? null}
+            onChange={(n) => { setNextService(n ? addMonths(date, n) : null); setErrors((e) => ({ ...e, nextService: undefined })); }}
+            style={styles.chips}
+          />
+          {nextService ? (
+            <Caption style={styles.serviceHint}>{t('Reminder on {date}. It shows under Service due.', {
+              date: formatDate(`${nextService}T00:00:00`, undefined, { day: 'numeric', month: 'short', year: 'numeric' }),
+            })}</Caption>
+          ) : null}
         </>
       ) : null}
 
@@ -471,7 +598,17 @@ export default function BookEntry() {
           value={repeat} onChange={setRepeat} />
       ) : null}
 
-      {existing?.billNo ? <Caption>{t('Bill no {no}', { no: existing.billNo })}</Caption> : null}
+      {existing?.billNo ? <Caption>{(existing.kind === estimateKind ? t('Estimate no {no}', { no: existing.billNo }) : t('Bill no {no}', { no: existing.billNo }))}</Caption> : null}
+
+      {existing?.kind === 'estimate' ? (
+        <Row gap={space.sm} style={{ marginTop: space.lg }}>
+          <Button title={t('Share estimate')} variant="secondary" full={false} style={{ flex: 1 }} loading={printing.busy === 'share'}
+            icon={<Ionicons name="share-social-outline" size={18} color={colors.ink900} />} onPress={() => printing.shareBill(existing, party?.name)} />
+          <Button title={t('Make bill')} full={false} style={{ flex: 1 }}
+            icon={<Ionicons name="receipt-outline" size={18} color="#ffffff" />}
+            onPress={() => router.replace({ pathname: '/book/entry', params: { fromEstimate: existing.entryId } })} />
+        </Row>
+      ) : null}
 
       {GOODS.includes(existing?.kind) ? (
         <Row gap={space.sm} style={{ marginTop: space.lg }}>
@@ -497,6 +634,7 @@ export default function BookEntry() {
         onQuickAdd={quickAdd}
         onScan={() => { setItemIndex(null); setScanning(true); }}
         agri={agri && agriBook ? { kind, stock: agriBook.stock, today: agriBook.today, last: agriBook.last, pharmacy } : undefined}
+        garage={garage ? { prices: garageInfo.current?.prices } : undefined}
       />
       <Scanner
         visible={scanning}
@@ -529,5 +667,7 @@ const styles = StyleSheet.create({
   receipt: { marginBottom: space.md },
   thumb: { width: 72, height: 72, borderRadius: 8, backgroundColor: colors.line },
   scan: { marginBottom: space.md },
+  fromEstimate: { color: colors.accent700, marginBottom: space.md },
+  serviceHint: { color: colors.ink600, marginTop: -space.sm, marginBottom: space.md },
   delete: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: space.sm, paddingVertical: space.xl },
 });
