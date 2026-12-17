@@ -81,6 +81,8 @@ const buttonTone = {
   primary: { bg: colors.accent600, fg: '#ffffff', ripple: colors.accent700 },
   secondary: { bg: colors.surface, fg: colors.ink800, ripple: colors.ink200, border: true },
   ghost: { bg: 'transparent', fg: colors.ink700, ripple: colors.ink200 },
+  /** A main action that is not the screen's one primary (Save stays solid orange). */
+  tint: { bg: colors.accent50, fg: colors.accent700, ripple: colors.accent100 },
   danger: { bg: colors.dangerTint, fg: colors.danger, ripple: '#fecaca' },
 };
 

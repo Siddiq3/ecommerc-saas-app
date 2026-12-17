@@ -143,6 +143,8 @@ const Navigation = () => {
         <Stack.Screen name="instagram/[ruleId]" options={{ title: t('Automation') }} />
         <Stack.Screen name="categories/index" options={{ title: t('Categories') }} />
         <Stack.Screen name="coupons/index" options={{ title: t('Coupons') }} />
+        <Stack.Screen name="loyalty/index" options={{ title: t('Punch card') }} />
+        <Stack.Screen name="loyalty/setup" options={{ title: t('Set up punch card'), presentation: 'modal' }} />
         <Stack.Screen name="analytics" options={{ title: t('Analytics') }} />
         <Stack.Screen name="notifications" options={{ title: t('Activity') }} />
         <Stack.Screen name="help" options={{ title: t('Help') }} />

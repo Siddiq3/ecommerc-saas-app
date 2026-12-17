@@ -63,7 +63,7 @@ assert.equal(split.partsTotal, 139_600);
 assert.equal(split.labourTotal, 758_000);
 
 // Vehicles and the service list, from the latest bill of each.
-const older = { ...bill, entryId: id(0), date: '2026-09-01', nextService: '2026-12-01', vehicle: { number: 'AP39AB1234', km: 39_000 }, partyName: 'Siva' };
+const older = { ...bill, entryId: id(0), date: '2026-09-01', nextService: '2026-12-01', vehicle: { number: 'AP39AB1234', km: 38_500 }, partyName: 'Siva' };
 const other = {
   entryId: id(3), kind: 'sale', mode: 'cash', date: '2026-11-01', amount: 8_000, items: [wash], vehicle: { number: 'TS09EA4321', model: 'Activa' },
   nextService: '2026-12-06', partyName: 'Ravi', partyMobile: '9000000001', partyId: id(91),

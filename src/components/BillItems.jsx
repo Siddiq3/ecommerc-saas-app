@@ -89,7 +89,7 @@ export const itemsSummary = (t, items, shown = 2) => {
 };
 
 /** The items on a bill, each tappable to change, with the running total under them. */
-export const ItemList = ({ items, onEdit, onRemove, onAdd, error }) => {
+export const ItemList = ({ items, onEdit, onRemove, onAdd, onScan, error }) => {
   const t = useT();
   return (
     <View style={styles.block}>
@@ -116,10 +116,15 @@ export const ItemList = ({ items, onEdit, onRemove, onAdd, error }) => {
           ))}
         </Card>
       ) : null}
-      <Touchable onPress={onAdd} style={styles.add}>
-        <Ionicons name="add-circle-outline" size={20} color={colors.accent700} />
-        <Body strong style={{ color: colors.accent700, flex: 1 }}>{items.length ? t('Add another item') : t('Add items (what was bought)')}</Body>
-      </Touchable>
+      {/* Two real buttons, side by side: owners did not see that a text line could be tapped. */}
+      <Row gap={space.sm} style={styles.actions}>
+        {onScan ? (
+          <Button title={t('Scan')} variant="secondary" onPress={onScan} style={styles.scan}
+            icon={<Ionicons name="barcode-outline" size={20} color={colors.ink800} />} />
+        ) : null}
+        <Button title={t('Add item')} variant="tint" onPress={onAdd} style={[styles.action, error && styles.actionError]}
+          icon={<Ionicons name="add" size={20} color={colors.accent700} />} />
+      </Row>
     </View>
   );
 };
@@ -220,13 +225,15 @@ export const ItemSheet = ({ visible, item, onClose, onSave, onQuickAdd, onScan, 
     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error).catch(() => undefined);
   };
 
+  const pharmacy = Boolean(agri?.pharmacy);
   useEffect(() => {
     if (!visible) return;
     setErrors({});
     setSource('type');
     setName(item?.name ?? '');
     setQty(item ? formatQty(item.qty) : '1');
-    setUnit(item?.unit ?? 'pcs');
+    // A pharmacy bills medicine by the strip far more than by the piece.
+    setUnit(item?.unit ?? (pharmacy ? 'strip' : 'pcs'));
     setPrice(item ? String(toMajor(item.price)) : '');
     setAmount(item?.total != null ? String(toMajor(item.total)) : '');
     setProductId(item?.productId ?? null);
@@ -237,7 +244,7 @@ export const ItemSheet = ({ visible, item, onClose, onSave, onQuickAdd, onScan, 
     setCode('');
     setHints([]);
     setCodeNote(null);
-  }, [visible, item]);
+  }, [visible, item, pharmacy]);
 
   const pick = (product) => {
     setName(product.name ?? '');
@@ -357,7 +364,7 @@ export const ItemSheet = ({ visible, item, onClose, onSave, onQuickAdd, onScan, 
             autoCorrect={false}
             autoFocus
             maxLength={64}
-            placeholder={t('Like KUR-M-001')}
+            placeholder={agri?.pharmacy ? t('Like PCM-500') : agri ? t('Like UREA-45') : garage ? t('Like OIL-20W40') : t('Like KUR-M-001')}
             containerStyle={styles.codeField}
           />
           {hints.map((row) => (
@@ -435,7 +442,8 @@ export const ItemSheet = ({ visible, item, onClose, onSave, onQuickAdd, onScan, 
             label={garage && labour ? t('Work done') : t('Item name')}
             value={name}
             onChangeText={(v) => { setName(v); setProductId(null); setVariantId(null); setVariants(null); setErrors((e) => ({ ...e, name: undefined })); }}
-            placeholder={garage ? (labour ? t('Like Water wash, Bore charges') : t('Like Clutch plate, Engine oil')) : t('Like Cotton saree, Shirt cloth')}
+            placeholder={garage ? (labour ? t('Like Water wash, Bore charges') : t('Like Clutch plate, Engine oil'))
+              : agri?.pharmacy ? t('Like Paracetamol 500 mg') : agri ? t('Like Urea 45 kg') : t('Like Cotton saree, Shirt cloth')}
             maxLength={80}
             autoFocus={!item && !quick}
             error={errors.name}
@@ -549,7 +557,10 @@ const styles = StyleSheet.create({
   count: { marginBottom: 10, color: colors.ink600 },
   row: { flexDirection: 'row', alignItems: 'center', gap: space.md, paddingLeft: space.lg, paddingRight: space.sm, paddingVertical: space.md, minHeight: 56 },
   remove: { padding: space.xs },
-  add: { flexDirection: 'row', alignItems: 'center', gap: space.sm, paddingVertical: space.md, minHeight: 48 },
+  actions: { marginTop: space.xs, marginBottom: space.md },
+  action: { flex: 1 },
+  scan: { flex: 0, paddingHorizontal: space.lg },
+  actionError: { borderWidth: 1.5, borderColor: colors.danger },
   source: { marginBottom: space.md },
   variantLabel: { marginBottom: 10, color: colors.ink700 },
   units: { marginBottom: space.md },

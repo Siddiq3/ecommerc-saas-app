@@ -18,9 +18,9 @@ import { usePlan } from '../../src/state/plan.jsx';
 import { Scanner } from '../../src/components/Scanner.jsx';
 import { addOrIncrement, applyPriceLevel, readDealerPrices } from '../../src/lib/productCache.js';
 import { Sheet } from '../../src/components/Sheet.jsx';
-import { dayKey, ledgerSide } from '../../src/lib/book.js';
+import { balanceOf, dayKey, ledgerSide } from '../../src/lib/book.js';
 import { msg } from '../../src/lib/i18n.js';
-import { nextBillNumber, nextEstimateNumber, readEntry, readExpenseLabels, readGarage, readReceipt } from '../../src/lib/bookQueries.js';
+import { nextBillNumber, nextEstimateNumber, readEntry, readExpenseLabels, readGarage, readParty, readReceipt } from '../../src/lib/bookQueries.js';
 import { SERVICE_GAPS, addMonths, billFromEstimate, lastPrices, plateKey, plateText, vehicles } from '../../src/lib/garage.js';
 import { formatDate, formatMoney } from '../../src/lib/format.js';
 import { pickImage, takePhoto } from '../../src/lib/upload.js';
@@ -28,7 +28,7 @@ import { newBookId, useBook, useBookQuery } from '../../src/state/book.jsx';
 import { useToast } from '../../src/components/Toast.jsx';
 import { useT } from '../../src/state/locale.jsx';
 import { useAction } from '../../src/lib/useAsync.js';
-import { colors, space, type } from '../../src/theme.js';
+import { colors, radius, space, type } from '../../src/theme.js';
 
 const amountField = rupeesText('Amount');
 const chips = (labels, keys) => keys.map((value) => ({ value, label: labels[value] }));
@@ -113,6 +113,16 @@ export default function BookEntry() {
   const today = dayKey();
   const longDate = (d) => formatDate(`${d}T00:00:00`, undefined, { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' });
   const [errors, setErrors] = useState({});
+  // Save sits at the bottom, and the form's checks show at the top (items, amount, patient, vehicle): a Save that
+  // fails a check scrolls up to it, or the tap looks like it did nothing.
+  const scrollRef = useRef(null);
+  const [attempt, setAttempt] = useState(0);
+  const shownFor = useRef(0);
+  useEffect(() => {
+    if (attempt === shownFor.current) return;
+    shownFor.current = attempt;
+    if (Object.values(errors).some(Boolean)) scrollRef.current?.scrollTo({ y: 0, animated: true });
+  }, [attempt, errors]);
   const [supplierBillNo, setSupplierBillNo] = useState('');
   // A garage's job: the vehicle (number, model, km) and, on a bill, the next service date.
   const [plate, setPlate] = useState(params.vehicle ? plateText(String(params.vehicle)) : '');
@@ -238,6 +248,12 @@ export default function BookEntry() {
   const discountPaise = itemized && (goods || estimate) && discount.trim() ? rupeesText('Discount').safeParse(discount) : null;
   const billTotal = itemsTotal(items) - (discountPaise?.success ? discountPaise.data : 0);
   const splitPay = !existing && !simple && kind === 'sale' && mode === 'credit';
+  // From the khata: what they owe now, this entry, and what is left after it, like working it out on paper.
+  const partyNow = useBookQuery((db) => (simple && party?.partyId && !params.entryId ? readParty(db, party.partyId) : Promise.resolve(null)), [simple, party?.partyId]);
+  const typed = amountField.safeParse(amount);
+  const before = partyNow?.balance ?? 0;
+  const after = before + (typed.success ? balanceOf([{ kind, mode, total: typed.data }]) : 0);
+  const balanceLabel = (b) => (!b ? t('Settled') : (supplier ? b < 0 : b > 0) ? t('You will get') : t('You will give'));
   // Switching kind keeps what still makes sense: no credit outside goods, and a customer is
   // dropped when the new kind deals with a supplier (and the other way round).
   const changeKind = (k) => {
@@ -262,6 +278,7 @@ export default function BookEntry() {
   };
 
   const { run: save, pending: saving, error: saveError } = useAction(async () => {
+    setAttempt((n) => n + 1);
     if (productEntry && !items.length) { setErrors({ items: t('Add item') }); return; }
     if (discountPaise && !discountPaise.success) { setErrors({ discount: t('Enter an amount, like 250 or 99.50') }); return; }
     const parsed = itemized ? { success: true, data: billTotal } : amountField.safeParse(amount);
@@ -377,8 +394,10 @@ export default function BookEntry() {
   const shop = useShop();
 
 
+  // A Schedule H1 medicine on the bill needs the patient and doctor written down (the save checks it too).
+  const h1 = items.some((i) => i.schedule === 'H1');
   return (
-    <Screen footer={(
+    <Screen scrollRef={scrollRef} footer={(
       <Button title={existing ? t('Save changes') : t('Save')} size="lg" loading={saving} disabled={!db || deleting || (Boolean(params.entryId) && !existing)}
         style={simple && khataSide ? { backgroundColor: sideColor } : null} onPress={() => save().catch(() => undefined)} />
     )}>
@@ -398,21 +417,52 @@ export default function BookEntry() {
         </>
       ) : null}
 
+      {/* From the khata, goods come first: what was given, then (only if that is not wanted) just the amount. Either
+          button opens the full bill with the sheet or scanner already up. */}
+      {goods && simple ? (
+        <ItemList
+          items={[]}
+          error={null}
+          onScan={() => { setSimple(false); setAmountOnly(false); setErrors({}); setScanning(true); }}
+          onAdd={() => { setSimple(false); setAmountOnly(false); setErrors({}); setItemIndex(-1); }}
+          onEdit={() => undefined}
+          onRemove={() => undefined}
+        />
+      ) : null}
+
       {!productEntry ? (
         <Field
-          label={t('Amount')}
+          label={goods && simple ? t('Or enter the amount only') : t('Amount')}
           value={amount}
           onChangeText={(v) => { setAmount(v); setErrors((e) => ({ ...e, amount: undefined })); }}
           placeholder="0"
           keyboardType="decimal-pad"
           prefix="₹"
-          autoFocus={!params.entryId}
+          autoFocus={!params.entryId && !(goods && simple)}
           style={styles.amount}
           error={errors.amount}
         />
       ) : null}
 
-      {goods && (amountOnly || simple) ? (
+      {partyNow && !productEntry && (before || typed.success) ? (
+        <View style={styles.sum}>
+          <Row style={styles.sumRow}>
+            <Caption>{balanceLabel(before)}</Caption>
+            <Body>{formatMoney(Math.abs(before))}</Body>
+          </Row>
+          <Row style={styles.sumRow}>
+            <Caption>{khataSide === 'got' ? t('You got now') : t('You gave now')}</Caption>
+            <Body style={{ color: sideColor }}>{typed.success ? formatMoney(typed.data) : '—'}</Body>
+          </Row>
+          <View style={styles.sumRule} />
+          <Row style={styles.sumRow}>
+            <Body strong>{`${t('After this')} · ${balanceLabel(after)}`}</Body>
+            <Body strong>{formatMoney(Math.abs(after))}</Body>
+          </Row>
+        </View>
+      ) : null}
+
+      {goods && amountOnly && !simple ? (
         <Button title={t('Add items or GST')} variant="ghost" size="sm" full={false} onPress={() => { setSimple(false); setAmountOnly(false); setErrors({}); }}
           icon={<Ionicons name="add-circle-outline" size={16} color={colors.accent700} />} />
       ) : null}
@@ -425,7 +475,7 @@ export default function BookEntry() {
         <>
           <GroupLabel error={Boolean(errors.vehicle)}>{errors.vehicle ?? t('Vehicle')}</GroupLabel>
           <Field latin voice={false}
-            label={t('Vehicle number')}
+            label={model.trim() || km.trim() ? t('Vehicle number') : t('Vehicle number (optional)')}
             value={plate}
             onChangeText={(v) => {
               setPlate(v.toUpperCase());
@@ -446,10 +496,10 @@ export default function BookEntry() {
             }) : undefined}
           />
           <Row gap={space.sm} align="flex-start">
-            <Field label={t('Model (optional)')} value={model} onChangeText={setModel} placeholder={t('Like Splendor Plus')} maxLength={40}
-              containerStyle={{ flex: 1.4 }} />
-            <Field label={t('Km reading')} value={km} onChangeText={(v) => { setKm(v); setErrors((e) => ({ ...e, km: undefined })); }}
-              keyboardType="number-pad" maxLength={9} containerStyle={{ flex: 1 }} error={errors.km}
+            <Field label={t('Model (optional)')} value={model} onChangeText={setModel} placeholder={t('Like Splendor')} maxLength={40}
+              containerStyle={{ flex: 1.7 }} />
+            <Field label={t('Km reading (optional)')} value={km} onChangeText={(v) => { setKm(v); setErrors((e) => ({ ...e, km: undefined })); }}
+              keyboardType="number-pad" maxLength={9} containerStyle={{ flex: 1 }} error={errors.km} latin voice={false}
               hint={knownVehicle?.km != null && !existing ? t('Last: {km} km', { km: knownVehicle.km }) : undefined} />
           </Row>
         </>
@@ -457,11 +507,10 @@ export default function BookEntry() {
 
       {productEntry ? (
         <>
-          <Button title={t('Scan')} variant="secondary" style={styles.scan} onPress={() => setScanning(true)}
-            icon={<Ionicons name="barcode-outline" size={22} color={colors.ink900} />} />
           <ItemList
             items={items}
             error={errors.items}
+            onScan={() => setScanning(true)}
             onAdd={() => setItemIndex(-1)}
             onEdit={(i) => setItemIndex(i)}
             onRemove={(i) => setItems((list) => list.filter((_, n) => n !== i))}
@@ -471,7 +520,7 @@ export default function BookEntry() {
               placeholder="0" keyboardType="decimal-pad" prefix="₹" error={errors.discount} />
           ) : null}
           {!items.length && goods ? (
-            <Button title={t('Enter amount only')} variant="ghost" size="sm" full={false}
+            <Button title={t('Enter amount only')} variant="ghost" size="sm" full={false} style={styles.amountOnly}
               onPress={() => { setAmountOnly(true); setErrors({}); }} />
           ) : null}
           {itemized ? (
@@ -554,9 +603,9 @@ export default function BookEntry() {
       ) : null}
       {pharmacy && !simple && (kind === 'sale' || kind === 'salesReturn') ? (
         <Row gap={space.sm} align="flex-start">
-          <Field label={t('Patient')} value={patient} onChangeText={(v) => { setPatient(v); setErrors((e) => ({ ...e, patient: undefined })); }}
+          <Field label={h1 ? t('Patient') : t('Patient (optional)')} value={patient} onChangeText={(v) => { setPatient(v); setErrors((e) => ({ ...e, patient: undefined })); }}
             maxLength={60} autoCapitalize="words" containerStyle={{ flex: 1 }} error={errors.patient} />
-          <Field label={t('Doctor')} value={doctor} onChangeText={(v) => { setDoctor(v); setErrors((e) => ({ ...e, doctor: undefined })); }}
+          <Field label={h1 ? t('Doctor') : t('Doctor (optional)')} value={doctor} onChangeText={(v) => { setDoctor(v); setErrors((e) => ({ ...e, doctor: undefined })); }}
             maxLength={60} autoCapitalize="words" placeholder="Dr." containerStyle={{ flex: 1 }} error={errors.doctor} />
         </Row>
       ) : null}
@@ -578,7 +627,7 @@ export default function BookEntry() {
 
       {!simple && (kind === 'expense' || listed) ? (
         <View style={styles.receipt}>
-          <GroupLabel>{t('Receipt photo (kept on this phone)')}</GroupLabel>
+          <GroupLabel>{t('Receipt photo (optional, kept on this phone)')}</GroupLabel>
           {receipt ? (
             <Row gap={space.md}>
               <Image source={{ uri: receipt.uri }} style={styles.thumb} accessibilityLabel={t('Receipt photo (kept on this phone)')} />
@@ -666,7 +715,10 @@ const styles = StyleSheet.create({
   creditHint: { color: colors.warning, marginTop: -space.sm, marginBottom: space.md },
   receipt: { marginBottom: space.md },
   thumb: { width: 72, height: 72, borderRadius: 8, backgroundColor: colors.line },
-  scan: { marginBottom: space.md },
+  amountOnly: { alignSelf: 'center', marginBottom: space.md },
+  sum: { marginTop: -space.xs, marginBottom: space.lg, padding: space.md, gap: space.xs, borderRadius: radius.sm, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.line },
+  sumRow: { justifyContent: 'space-between' },
+  sumRule: { height: 1, backgroundColor: colors.line, marginVertical: 2 },
   fromEstimate: { color: colors.accent700, marginBottom: space.md },
   serviceHint: { color: colors.ink600, marginTop: -space.sm, marginBottom: space.md },
   delete: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: space.sm, paddingVertical: space.xl },

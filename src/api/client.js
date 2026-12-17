@@ -34,7 +34,8 @@ export class ApiError extends Error {
   /** Field-level messages, keyed by form field, for rendering under inputs. */
   get fieldErrors() {
     const out = {};
-    for (const issue of this.details) {
+    // Validation errors carry a list; some others (a loyalty refusal) carry an object of facts instead.
+    for (const issue of Array.isArray(this.details) ? this.details : []) {
       if (issue?.path && !out[issue.path]) out[issue.path] = issue.message;
     }
     return out;

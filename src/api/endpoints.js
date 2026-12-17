@@ -164,6 +164,22 @@ export const categories = {
   reorder: (businessId, order) => api.patch(`${scope(businessId)}/categories/reorder`, { order }),
 };
 
+/** Punch cards (docs/PRD/LOYALTY_PUNCH_CARDS.md). Free for every shop, so none of these is plan-gated. */
+export const loyalty = {
+  overview: (businessId) => api.get(`${scope(businessId)}/loyalty/program`),
+  create: (businessId, input) => api.post(`${scope(businessId)}/loyalty/programs`, input),
+  update: (businessId, programId, input) => api.patch(`${scope(businessId)}/loyalty/programs/${programId}`, input),
+  /** action: 'pause' | 'resume' | 'end' */
+  setStatus: (businessId, programId, action) => api.post(`${scope(businessId)}/loyalty/programs/${programId}/${action}`, {}),
+  newPunchCode: (businessId) => api.post(`${scope(businessId)}/loyalty/punch-tokens`, {}),
+  punchCodeStatus: (businessId, tokenId) => api.get(`${scope(businessId)}/loyalty/punch-tokens/${tokenId}`),
+  /** { cardId } from the customer's QR, or { code } typed in. */
+  lookup: (businessId, input) => api.post(`${scope(businessId)}/loyalty/redeem/lookup`, input),
+  redeem: (businessId, cardId) => api.post(`${scope(businessId)}/loyalty/cards/${cardId}/redeem`, {}),
+  undo: (businessId, cardId) => api.post(`${scope(businessId)}/loyalty/cards/${cardId}/undo-punch`, {}),
+  log: (businessId) => api.get(`${scope(businessId)}/loyalty/log`),
+};
+
 export const coupons = {
   list: (businessId) => api.get(`${scope(businessId)}/coupons`),
   create: (businessId, input) => api.post(`${scope(businessId)}/coupons`, input),

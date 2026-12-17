@@ -152,7 +152,7 @@ function BooksHome() {
           <Body strong>{t('Sell online too')}</Body>
           <Caption>{t('Your own website with your products, and orders on WhatsApp.')}</Caption>
         </View>
-        <Touchable onPress={offerStore} disabled={turning} accessibilityLabel={t('Start online store')} style={styles.viewButton}>
+        <Touchable onPress={offerStore} disabled={turning} accessibilityLabel={t('Start online store')} style={[styles.viewButton, styles.hugButton]}>
           <Body strong style={styles.viewText}>{turning ? '…' : t('Start')}</Body>
         </Touchable>
       </Card>}
@@ -658,6 +658,8 @@ const styles = StyleSheet.create({
     backgroundColor: colors.accent50,
   },
   viewText: { color: colors.accent700, fontSize: 14.5 },
+  /** Beside a line of text, a button only as wide as its word, so the text keeps the room. */
+  hugButton: { flex: 0, paddingHorizontal: space.lg },
   publishButton: {
     flex: 1,
     alignItems: 'center',
