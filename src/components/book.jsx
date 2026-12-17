@@ -311,7 +311,7 @@ const styles = StyleSheet.create({
   safeLine: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: space.sm },
   line: { paddingVertical: 6, gap: 2 },
   lineRow: { flexDirection: 'row', alignItems: 'center', gap: space.md },
-  groupLabel: { marginBottom: 10, color: colors.ink700 },
+  groupLabel: { marginTop: space.sm, marginBottom: 10, color: colors.ink700 },
   strongMoney: { fontSize: 20 },
   addRow: { flexDirection: 'row', alignItems: 'center', gap: space.md, paddingVertical: space.md, minHeight: 48 },
   pickRow: {

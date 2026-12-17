@@ -30,6 +30,8 @@ export const Screen = ({
   contentStyle,
   style,
   maxWidth = contentMaxWidth,
+  /** The ScrollView, for a form that scrolls back to its errors. */
+  scrollRef,
 }) => {
   const insets = useSafeAreaInsets();
   const headerHeight = useHeaderHeight();
@@ -41,6 +43,7 @@ export const Screen = ({
 
   const body = scroll ? (
     <ScrollView
+      ref={scrollRef}
       style={styles.flex}
       contentContainerStyle={[
         padded && styles.padded,

@@ -60,7 +60,7 @@ export const GARAGE = {
     'গাড়ির নম্বর লিখুন, যেমন AP 39 AB 1234', 'વાહન નંબર લખો, જેમ કે AP 39 AB 1234',
   ],
   'Model (optional)': ['मॉडल (वैकल्पिक)', 'மாடல் (விருப்பம்)', 'మోడల్ (ఐచ్ఛికం)', 'ಮಾಡೆಲ್ (ಐಚ್ಛಿಕ)', 'മോഡൽ (ഓപ്ഷണൽ)', 'मॉडेल (ऐच्छिक)', 'মডেল (ঐচ্ছিক)', 'મોડલ (વૈકલ્પિક)'],
-  'Like Splendor Plus': ['जैसे Splendor Plus', 'எ.கா. Splendor Plus', 'ఉదా. Splendor Plus', 'ಉದಾ. Splendor Plus', 'ഉദാ. Splendor Plus', 'उदा. Splendor Plus', 'যেমন Splendor Plus', 'જેમ કે Splendor Plus'],
+  'Like Splendor': ['जैसे Splendor', 'எ.கா. Splendor', 'ఉదా. Splendor', 'ಉದಾ. Splendor', 'ഉദാ. Splendor', 'उदा. Splendor', 'যেমন Splendor', 'જેમ કે Splendor'],
   'Km reading': ['Km रीडिंग', 'Km அளவு', 'Km రీడింగ్', 'Km ರೀಡಿಂಗ್', 'Km റീഡിംഗ്', 'Km रीडिंग', 'Km রিডিং', 'Km રીડિંગ'],
   'Enter the km reading, like 42150': [
     'km रीडिंग लिखें, जैसे 42150', 'km அளவை உள்ளிடவும், எ.கா. 42150', 'km రీడింగ్ నమోదు చేయండి, ఉదా. 42150', 'km ರೀಡಿಂಗ್ ನಮೂದಿಸಿ, ಉದಾ. 42150',

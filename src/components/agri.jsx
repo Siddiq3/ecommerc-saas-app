@@ -60,9 +60,9 @@ export const AgriItemFields = ({ kind, value, onChange, errors = {}, stock = [],
   return (
     <View>
       <Row gap={space.sm} align="flex-start">
-        <Field label={t('HSN code')} value={value.hsn} onChangeText={(v) => set({ hsn: v.replace(/\D/g, '') })} keyboardType="number-pad"
-          maxLength={8} placeholder="3105" containerStyle={{ flex: 1 }} error={errors.hsn} latin voice={false} />
-        <Field label={t('Batch no')} value={value.batch} onChangeText={(v) => set({ batch: v.toUpperCase() })} maxLength={20}
+        <Field label={t('HSN code (optional)')} value={value.hsn} onChangeText={(v) => set({ hsn: v.replace(/\D/g, '') })} keyboardType="number-pad"
+          maxLength={8} placeholder={pharmacy ? '3004' : '3105'} containerStyle={{ flex: 1 }} error={errors.hsn} latin voice={false} />
+        <Field label={value.mfg.trim() || value.expiry.trim() ? t('Batch no') : t('Batch no (optional)')} value={value.batch} onChangeText={(v) => set({ batch: v.toUpperCase() })} maxLength={20}
           autoCapitalize="characters" autoCorrect={false} placeholder="B-2611" containerStyle={{ flex: 1.2 }} error={errors.batch} latin voice={false} />
       </Row>
       <Label style={styles.label}>{t('GST in the price')}</Label>
@@ -70,7 +70,7 @@ export const AgriItemFields = ({ kind, value, onChange, errors = {}, stock = [],
       {pharmacy ? (
         <>
           {stripLine ? (
-            <Field label={t('Tablets in a strip')} value={value.pack} onChangeText={(v) => set({ pack: v.replace(/\D/g, '') })}
+            <Field label={t('Tablets in a strip (optional)')} value={value.pack} onChangeText={(v) => set({ pack: v.replace(/\D/g, '') })}
               keyboardType="number-pad" maxLength={4} placeholder="10" error={errors.pack} latin voice={false}
               hint={t('Buy by the strip, sell loose tablets: stock is counted in tablets.')} />
           ) : null}
@@ -115,9 +115,9 @@ export const AgriItemFields = ({ kind, value, onChange, errors = {}, stock = [],
 
       {inward || !choices.length ? (
         <Row gap={space.sm} align="flex-start">
-          <Field label={t('Mfg month')} value={value.mfg} onChangeText={(v) => set({ mfg: v })} keyboardType="numbers-and-punctuation"
+          <Field label={t('Mfg month (optional)')} value={value.mfg} onChangeText={(v) => set({ mfg: v })} keyboardType="numbers-and-punctuation"
             maxLength={7} placeholder="MM/YYYY" containerStyle={{ flex: 1 }} error={errors.mfg} latin voice={false} />
-          <Field label={t('Expiry month')} value={value.expiry} onChangeText={(v) => set({ expiry: v })} keyboardType="numbers-and-punctuation"
+          <Field label={t('Expiry month (optional)')} value={value.expiry} onChangeText={(v) => set({ expiry: v })} keyboardType="numbers-and-punctuation"
             maxLength={7} placeholder="MM/YYYY" containerStyle={{ flex: 1 }} error={errors.expiry} latin voice={false} />
         </Row>
       ) : null}
