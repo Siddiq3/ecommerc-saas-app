@@ -238,7 +238,7 @@ const RedeemSheet = ({ visible, onClose, businessId, onChanged }) => {
           <Card style={styles.redeemCard}>
             <Heading>{card.terms.rewardText}</Heading>
             <Caption>{card.terms.name} · {card.count} / {card.terms.target}</Caption>
-            {card.customer ? <Caption>{card.customer}</Caption> : null}
+            {card.customer ? <Caption>{card.phone ? `${card.customer} · ${card.phone}` : card.customer}</Caption> : null}
             <View style={styles.gapSm}>
               <Pill
                 label={{ COMPLETED: t('Ready'), ACTIVE: t('Not full yet'), REDEEMED: t('Already used'), EXPIRED: t('Expired') }[card.status]}
