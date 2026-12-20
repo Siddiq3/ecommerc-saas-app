@@ -24,7 +24,7 @@ import { msg } from '../../src/lib/i18n.js';
 import { useAsync, useAction } from '../../src/lib/useAsync.js';
 import { check } from '../../src/lib/validation.js';
 import { orders as ordersApi, payments as paymentsApi } from '../../src/api/endpoints.js';
-import { formatDate, relativeTime } from '../../src/lib/format.js';
+import { formatDate, quantityText, relativeTime } from '../../src/lib/format.js';
 import { codConfirmMessage, orderUpdateMessage, waLink } from '../../src/lib/whatsapp.js';
 import { storeUrl } from '../../src/lib/storefront.js';
 import { invoiceHtml } from '../../src/lib/invoiceHtml.js';
@@ -320,7 +320,7 @@ export default function OrderDetail() {
                 <Body strong numberOfLines={3}>{item.name}</Body>
                 {item.variantLabel ? <Caption>{item.variantLabel}</Caption> : null}
                 <Row style={{ justifyContent: 'space-between' }} gap={space.sm}>
-                  <Caption style={{ flexShrink: 1 }}>{item.quantity} × {formatMoney(item.unitPrice)}</Caption>
+                  <Caption style={{ flexShrink: 1 }}>{quantityText(item.quantity, item.unit)} × {formatMoney(item.unitPrice)}</Caption>
                   <Body style={type.money}>{formatMoney(item.lineTotal)}</Body>
                 </Row>
               </View>

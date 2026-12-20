@@ -16,3 +16,14 @@ assert.equal(shortAgo(ago(6 * 24 * 60 * MIN), now), '6 days ago');
 assert.match(shortAgo(ago(8 * 24 * 60 * MIN), now), /^20 Sept?$/);
 assert.equal(shortAgo(undefined, now), '');
 console.log('✓ Format: short ages read right from "just now" to a date.');
+
+// Loose goods on orders, WhatsApp and bills: "½ kg", "1¼ kg", "½ dozen"; pieces stay a number.
+{
+  const { quantityText } = await import('../src/lib/format.js');
+  assert.equal(quantityText(0.5, 'kg'), '½ kg');
+  assert.equal(quantityText(1.25, 'kg'), '1¼ kg');
+  assert.equal(quantityText(0.5, 'dozen'), '½ dozen');
+  assert.equal(quantityText(2, 'l'), '2 litre');
+  assert.equal(quantityText(3), '3');
+  assert.equal(quantityText(3, 'box'), '3');
+}

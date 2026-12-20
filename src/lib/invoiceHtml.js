@@ -1,3 +1,4 @@
+import { quantityText } from './format.js';
 /**
  * The order bill as an HTML page, turned into a PDF on the phone (expo-print) and shared on
  * WhatsApp. The numbers come from the API (backend orders/invoice.js); this file only lays
@@ -37,7 +38,7 @@ export const invoiceHtml = (inv) => {
       <td>${i + 1}</td>
       <td>${esc(l.name)}${l.variantLabel ? `<div class="muted">${esc(l.variantLabel)}</div>` : ''}${l.discount ? `<div class="muted">Discount ₹${money(l.discount)}</div>` : ''}</td>
       ${gst ? `<td>${esc(l.hsn ?? '')}</td>` : ''}
-      <td class="r">${l.quantity}</td>
+      <td class="r">${esc(quantityText(l.quantity, l.unit))}</td>
       <td class="r">${money(l.unitPrice)}</td>
       ${gst ? `<td class="r">${money(l.taxable)}</td><td class="r">${l.rate}%</td>` : ''}
       ${taxCols.map((c) => `<td class="r">${money(l[c.toLowerCase()])}</td>`).join('')}

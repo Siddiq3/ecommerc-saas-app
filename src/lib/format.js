@@ -54,3 +54,14 @@ export const shortAgo = (iso, now = Date.now()) => {
  * is the same translated scale as shortAgo rather than the shared English-only helper.
  */
 export const relativeTime = shortAgo;
+
+const UNIT_TEXT = { kg: 'kg', l: 'litre', m: 'metre', dozen: 'dozen' };
+const FRACTION = { 0.25: '¼', 0.5: '½', 0.75: '¾' };
+
+/** An order quantity with its unit: "½ kg", "1¼ kg", "2 dozen"; pieces stay a plain number. */
+export const quantityText = (quantity, unit) => {
+  const whole = Math.floor(quantity);
+  const fraction = FRACTION[quantity - whole];
+  const number = fraction ? `${whole || ''}${fraction}` : String(quantity);
+  return UNIT_TEXT[unit] ? `${number} ${UNIT_TEXT[unit]}` : number;
+};

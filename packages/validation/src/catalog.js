@@ -21,6 +21,13 @@ export const productImageSchema = z
   })
   .strict();
 
+/** Stock in the product's own unit: whole, or in quarters for loose goods sold online by ½ or ¼ kg (see WEB_QTY_STEPS). */
+const stockLevel = z
+  .number({ invalid_type_error: 'Stock must be a number' })
+  .min(0, 'Stock cannot be negative')
+  .max(1_000_000)
+  .refine((q) => Number.isInteger(q * 4), 'Stock must be whole, or a half or quarter');
+
 export const variantInputSchema = z
   .object({
     variantId: objectId.optional(),
@@ -30,7 +37,7 @@ export const variantInputSchema = z
     sku: sku.optional(),
     price: money,
     mrp: money.optional(),
-    stock: z.number().int().min(0).max(1_000_000).default(0),
+    stock: stockLevel.default(0),
     imageKey: objectKey.optional(),
     active: z.boolean().default(true),
     sortOrder: z.number().int().min(0).max(200).default(0),
@@ -51,12 +58,17 @@ const productFields = {
    * to customers marked as dealers. Never shown in the online store. Not for products with sizes. null clears it.
    */
   dealerPrice: money.refine((v) => v > 0, 'Set a dealer price above zero').nullable().optional(),
+  /**
+   * This product's own delivery charge, instead of the store's: 0 delivers it free, an amount is added once per order
+   * whatever the quantity, and is not waived by the store's free-delivery threshold. null (or absent) uses the store's.
+   */
+  deliveryCharge: money.max(1_000_000, 'Delivery charge is at most ₹10,000').nullable().optional(),
   sku: sku.optional(),
   categoryId: objectId.nullable().optional(),
   tags: z.array(tag).max(20).default([]),
   brand: businessName.optional(),
   images: z.array(productImageSchema).max(12).default([]),
-  stock: z.number().int().min(0).max(1_000_000).default(0),
+  stock: stockLevel.default(0),
   trackInventory: z.boolean().default(true),
   allowBackorder: z.boolean().default(false),
   /** GST on the bill: the rate the price includes, and the HSN code. Only used when the store has a GSTIN. */
@@ -130,7 +142,7 @@ export const updateStockSchema = z
     variantId: objectId.nullable().optional(),
     /** `set` replaces the value, `adjust` applies a signed delta via a conditional write. */
     operation: z.enum(['set', 'adjust']).default('set'),
-    value: z.number().int().min(-1_000_000).max(1_000_000),
+    value: z.number().min(-1_000_000).max(1_000_000).refine((q) => Number.isInteger(q * 4), 'Stock must be whole, or a half or quarter'),
     reason: z.enum(['manual', 'restock', 'damage', 'correction', 'return']).default('manual'),
     note: optionalProse(200, { multiline: false, label: 'Note' }),
   })
@@ -149,7 +161,7 @@ export const bulkStockSchema = z
           .object({
             productId: objectId,
             variantId: objectId.nullable().optional(),
-            stock: z.number().int().min(0).max(1_000_000),
+            stock: stockLevel,
           })
           .strict(),
       )

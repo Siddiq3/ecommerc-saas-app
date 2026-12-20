@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Image, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { formatMoney, isRestaurant, istClock, toMajor } from '@storeflick/shared';
-import { BOOK_UNITS, GST_RATES, createCategorySchema, createProductSchema, rupeesText, updateProductSchema, wholeNumberText } from '@storeflick/validation';
+import { BOOK_UNITS, GST_RATES, WEB_QTY_STEPS, createCategorySchema, createProductSchema, rupeesText, updateProductSchema, wholeNumberText } from '@storeflick/validation';
 import {
   Alert, Body, Button, Caption, Card, Field, Heading, Row, SelectField, Toggle, Touchable,
 } from './ui.jsx';
@@ -49,6 +49,7 @@ import { DietPicker } from './DietMark.jsx';
 const priceField = rupeesText('Price');
 const mrpField = rupeesText('MRP');
 const dealerField = rupeesText('Dealer price');
+const deliveryField = rupeesText('Delivery charge');
 const stockField = wholeNumberText({ label: 'Stock' });
 const thresholdField = wholeNumberText({ label: 'Warning level', max: 10_000 });
 
@@ -136,6 +137,9 @@ export const ProductForm = ({ businessId, initial, categories = [], onSubmit, su
   const [mrp, setMrp] = useState(initial?.mrp ? String(toMajor(initial.mrp)) : '');
   // Price level: what a customer marked as a dealer (a sub-dealer, a wholesale buyer) is billed at the counter.
   const [dealerPrice, setDealerPrice] = useState(initial?.dealerPrice ? String(toMajor(initial.dealerPrice)) : '');
+  // This product's own delivery charge: 'store' uses the store's (Settings → Delivery), 'free' or 'own' override it.
+  const [deliveryMode, setDeliveryMode] = useState(initial?.deliveryCharge == null ? 'store' : initial.deliveryCharge === 0 ? 'free' : 'own');
+  const [deliveryCharge, setDeliveryCharge] = useState(initial?.deliveryCharge ? String(toMajor(initial.deliveryCharge)) : '');
   const [sku, setSku] = useState(initial?.sku ?? '');
   const [scanningSku, setScanningSku] = useState(false);
   // A counter-only shop (no website): no photos, visibility or featured.
@@ -148,6 +152,7 @@ export const ProductForm = ({ businessId, initial, categories = [], onSubmit, su
   // Per piece, or loose: coconut oil at ₹300 a litre, shirt cloth at ₹150 a metre. The bill then takes ½ litre or 1.6 m.
   const [unit, setUnit] = useState(initial?.unit ?? 'pcs');
   const [stock, setStock] = useState(String(initial?.stock ?? 0));
+  const looseStock = Boolean(WEB_QTY_STEPS[unit]);
   const [lowStockThreshold, setLowStockThreshold] = useState(String(initial?.lowStockThreshold ?? 5));
   // A restaurant cooks to order: dishes carry a food mark and "sold out today" instead of a stock count.
   const { business } = useAuth();
@@ -219,6 +224,13 @@ export const ProductForm = ({ businessId, initial, categories = [], onSubmit, su
     if (!restaurant && !(hasVariants && variantRows.length) && dealerPrice.trim()) {
       payload.dealerPrice = parseInto(dealerField, dealerPrice, 'dealerPrice', textErrors);
     } else if (initial?.dealerPrice) payload.dealerPrice = null;
+    if (!books) {
+      if (deliveryMode === 'free') payload.deliveryCharge = 0;
+      else if (deliveryMode === 'own') {
+        payload.deliveryCharge = parseInto(deliveryField, deliveryCharge, 'deliveryCharge', textErrors);
+        if (payload.deliveryCharge === 0) textErrors.deliveryCharge = t('Enter a charge above zero, or choose Free delivery');
+      } else if (initial?.deliveryCharge != null) payload.deliveryCharge = null;
+    }
     if (restaurant) {
       if (!diet) textErrors.diet = t('Choose Veg, Non-veg or Egg');
       else payload.diet = diet;
@@ -255,7 +267,12 @@ export const ProductForm = ({ businessId, initial, categories = [], onSubmit, su
       payload.variantOptions = [];
       payload.variants = [];
       if (trackInventory && !restaurant) {
-        payload.stock = parseInto(stockField, stock, 'stock', textErrors);
+        // Loose goods sold online by the ¼ kg or ½ dozen keep stock in quarters (8.5 kg left); the rest in whole pieces.
+        if (looseStock) {
+          const n = Number(stock.trim());
+          if (stock.trim() !== '' && Number.isFinite(n) && n >= 0 && Number.isInteger(n * 4)) payload.stock = n;
+          else textErrors.stock = t('Enter stock like 10, 2.5 or 0.25');
+        } else payload.stock = parseInto(stockField, stock, 'stock', textErrors);
         payload.lowStockThreshold = parseInto(thresholdField, lowStockThreshold, 'lowStockThreshold', textErrors);
       }
     }
@@ -518,7 +535,7 @@ export const ProductForm = ({ businessId, initial, categories = [], onSubmit, su
                 placeholder={t('Enter quantity')}
                 value={stock}
                 onChangeText={edit(setStock, 'stock')}
-                keyboardType="number-pad"
+                keyboardType={looseStock ? 'decimal-pad' : 'number-pad'}
                 containerStyle={{ flex: 1, marginBottom: 0 }}
                 error={fieldErrors.stock}
               />
@@ -578,6 +595,41 @@ export const ProductForm = ({ businessId, initial, categories = [], onSubmit, su
           containerStyle={{ marginTop: space.md, marginBottom: 0 }}
           error={fieldErrors.hsn}
         />
+      </FormSection>
+      )}
+
+      {books ? null : (
+      <FormSection title={t('Delivery charge')} delay={140}>
+        <Card style={styles.card}>
+          <FilterChips
+            options={[
+              { value: 'store', label: t('Store charge') },
+              { value: 'free', label: t('Free delivery') },
+              { value: 'own', label: t('Own charge') },
+            ]}
+            value={deliveryMode}
+            onChange={setDeliveryMode}
+          />
+          {deliveryMode === 'own' ? (
+            <Field
+              label={t('Delivery charge for this product')}
+              value={deliveryCharge}
+              onChangeText={edit(setDeliveryCharge, 'deliveryCharge')}
+              placeholder="50"
+              keyboardType="decimal-pad"
+              prefix="₹"
+              containerStyle={{ marginTop: space.md, marginBottom: 0 }}
+              error={fieldErrors.deliveryCharge}
+            />
+          ) : null}
+          <Caption style={{ marginTop: space.sm, color: colors.ink500 }}>
+            {deliveryMode === 'store'
+              ? t('Uses the delivery charge in Settings → Delivery.')
+              : deliveryMode === 'free'
+                ? t('No delivery charge for this product. Other products in the order still pay theirs.')
+                : t('Added once per order, however many are bought. Charged even above your free-delivery amount.')}
+          </Caption>
+        </Card>
       </FormSection>
       )}
 

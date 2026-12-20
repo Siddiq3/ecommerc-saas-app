@@ -17,11 +17,22 @@ import { deliveryMethodId } from './settings.js';
 
 /* ───────────── Cart & checkout ───────────── */
 
+/**
+ * How finely a loose product sells online, by the unit it is sold in: a quarter kilo or litre (250 g), half a dozen
+ * or metre. Everything else sells in whole pieces. A quantity is always a multiple of its product's step.
+ */
+export const WEB_QTY_STEPS = Object.freeze({ kg: 0.25, l: 0.25, m: 0.5, dozen: 0.5 });
+export const webQtyStep = (unit) => WEB_QTY_STEPS[unit] ?? 1;
+
 export const cartLineSchema = z
   .object({
     productId: objectId,
     variantId: objectId.nullable().optional(),
-    quantity: z.number().int('Quantity must be a whole number').min(1).max(99),
+    quantity: z
+      .number({ invalid_type_error: 'Quantity must be a number' })
+      .min(0.25, 'Quantity must be more than zero')
+      .max(99, 'Quantity is at most 99')
+      .refine((q) => Number.isInteger(q * 4), 'Quantity must be whole, or a half or quarter'),
   })
   .strict();
 

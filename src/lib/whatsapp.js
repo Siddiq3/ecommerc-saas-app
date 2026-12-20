@@ -6,10 +6,12 @@
  * WhatsApp does not restrict. Messages are in English: we do not know the buyer's language.
  */
 
+import { quantityText } from './format.js';
+
 const rupees = (paise) => `₹${(Number(paise || 0) / 100).toLocaleString('en-IN', { maximumFractionDigits: 2 })}`;
 
 const itemsLine = (items = []) => {
-  const shown = items.slice(0, 3).map((i) => `${i.quantity} × ${i.name}${i.variantLabel ? ` (${i.variantLabel})` : ''}`);
+  const shown = items.slice(0, 3).map((i) => `${quantityText(i.quantity, i.unit)} × ${i.name}${i.variantLabel ? ` (${i.variantLabel})` : ''}`);
   if (items.length > 3) shown.push(`+${items.length - 3} more`);
   return shown.join(', ');
 };
