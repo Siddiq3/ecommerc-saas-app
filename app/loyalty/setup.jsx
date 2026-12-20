@@ -48,6 +48,7 @@ export default function LoyaltySetup() {
       cardValidityDays: String(existing?.cardValidityDays ?? 180),
       rewardValidityDays: String(existing?.rewardValidityDays ?? 30),
       colour: existing?.colour ?? COLOURS[0],
+      googleReviewUrl: existing?.googleReviewUrl ?? '',
     });
   }, [loading, existing, form, t]);
 
@@ -77,6 +78,7 @@ export default function LoyaltySetup() {
         rewardText: form.rewardText.trim(),
         ruleText: form.ruleText.trim(),
         colour: form.colour,
+        googleReviewUrl: form.googleReviewUrl.trim(),
         ...numbers,
       });
       toast.success(existing ? t('Punch card updated') : t('Punch card is live'));
@@ -102,6 +104,17 @@ export default function LoyaltySetup() {
       <Field label={t(NUMBERS.target[2])} value={form.target} onChangeText={set('target')} keyboardType="number-pad" voice={false} latin error={errors.target} hint={t('Customers get one punch per visit.')} />
       <Field label={t('Card name')} value={form.name} onChangeText={set('name')} error={errors.name} />
       <Field label={t('Rule (optional)')} value={form.ruleText} onChangeText={set('ruleText')} placeholder={t('One punch per bill above ₹100')} error={errors.ruleText} />
+      <Field
+        label={t('Google review link (optional)')} value={form.googleReviewUrl} onChangeText={set('googleReviewUrl')}
+        placeholder="https://g.page/r/…/review" keyboardType="url" autoCapitalize="none" voice={false} latin
+        hint={t('In Google Business Profile, tap “Ask for reviews” and copy the link. Customers see a “Review us on Google” button on their card.')}
+        error={errors.googleReviewUrl}
+      />
+      {!form.googleReviewUrl.trim() ? (
+        <Touchable onPress={() => router.push('/loyalty/google')} style={styles.googleLink}>
+          <Caption style={styles.googleLinkText}>{t('Not on Google yet? Set it up')}</Caption>
+        </Touchable>
+      ) : null}
       <Row gap={space.md}>
         <View style={styles.half}>
           <Field label={t(NUMBERS.cooldownHours[2])} value={form.cooldownHours} onChangeText={set('cooldownHours')} keyboardType="number-pad" voice={false} latin error={errors.cooldownHours} />
@@ -135,6 +148,8 @@ export default function LoyaltySetup() {
 }
 
 const styles = StyleSheet.create({
+  googleLink: { marginTop: -space.sm, marginBottom: space.md, alignSelf: 'flex-start', paddingVertical: space.xs },
+  googleLinkText: { color: colors.accent700, fontWeight: '600' },
   half: { flex: 1 },
   previewGap: { height: space.xl },
   label: { marginTop: space.md },
