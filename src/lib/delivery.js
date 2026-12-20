@@ -172,3 +172,39 @@ export const withArea = (settings, text) => {
   if (settings.serviceablePincodePrefixes.includes(prefix)) return { error: 'That pincode is already listed' };
   return { settings: { ...settings, serviceablePincodePrefixes: [...settings.serviceablePincodePrefixes, prefix] } };
 };
+
+/* ───────────── Setup's quick delivery question (local stores) ───────────── */
+
+/** What setup asks a local store before it is made: the same settings the Delivery screen edits, in four answers. */
+export const blankQuickDelivery = (pincode) => ({
+  areas: pincode ? [pincode] : [],
+  charge: 'free',
+  fee: '',
+  freeAbove: '',
+  speed: 'same_day',
+  pickup: true,
+});
+
+/**
+ * The setup answers as delivery settings for `PUT /delivery`: home delivery as the main method,
+ * plus free pickup from the shop when chosen. Checked with the server's own method schema.
+ * Returns { ok, settings } or { ok: false, errors } keyed 'fee' / 'freeAbove'.
+ */
+export const quickDeliverySettings = (answers) => {
+  const flat = answers.charge === 'flat';
+  const form = (kind, name, primary) => ({
+    ...toForm({ ...blankMethod({ primary }), name, kind }),
+    pricingType: kind === 'delivery' && flat ? 'flat' : 'free',
+    flatFee: answers.fee,
+    freeAboveOn: flat && String(answers.freeAbove).trim() !== '',
+    freeAbove: answers.freeAbove,
+    estimateType: answers.speed,
+  });
+  const home = fromForm(form('delivery', 'Home delivery', true));
+  if (!home.ok) {
+    return { ok: false, errors: { fee: home.errors.flatFee, freeAbove: home.errors.freeAbove } };
+  }
+  const methods = [home.method];
+  if (answers.pickup) methods.push(fromForm(form('pickup', 'Pickup from store', false)).method);
+  return { ok: true, settings: { methods, serviceablePincodePrefixes: answers.areas } };
+};

@@ -13,7 +13,7 @@ import { colors, fonts, radius, space } from '../theme.js';
  * hands the method back to the screen, which saves all of them together.
  */
 
-const Segmented = ({ options, value, onChange }) => (
+export const Segmented = ({ options, value, onChange }) => (
   <View style={styles.segmented}>
     {options.map((option) => {
       const active = option.value === value;

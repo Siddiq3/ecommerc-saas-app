@@ -32,12 +32,16 @@ const initial = {
    *  living preview rather than an empty screen; Continue is still the merchant's. */
   styleId: 'modern',
   business: { name: '', slug: '', slugEdited: false, phone: '', address: '', city: '', state: '', pincode: '' },
+  /** Local stores (Food & Grocery) only: setup's delivery answers, seeded from the pincode on first visit. */
+  delivery: null,
+  /** Local stores only. Off by default: fresh produce is rarely returnable; the owner turns it on. */
+  returns: { returnsAllowed: false, returnWindowDays: '1' },
   /**
    * Progress of the create call, kept here so the creation screen can be retried without
    * repeating what already succeeded. `POST /businesses` is not repeatable — a second call
    * is refused because the owner already has a store.
    */
-  created: { business: null, contactSaved: false, themeSaved: false },
+  created: { business: null, contactSaved: false, deliverySaved: false, themeSaved: false },
 };
 
 const OnboardingContext = createContext(null);

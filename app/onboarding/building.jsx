@@ -13,7 +13,9 @@ import { useAuth } from '../../src/state/auth.jsx';
 import { usePlan } from '../../src/state/plan.jsx';
 import { useT } from '../../src/state/locale.jsx';
 import { msg } from '../../src/lib/i18n.js';
-import { businesses, storeSettings } from '../../src/api/endpoints.js';
+import { businesses, delivery, policies, storeSettings } from '../../src/api/endpoints.js';
+import { quickDeliverySettings } from '../../src/lib/delivery.js';
+import { tradeFromForm } from '../../src/lib/policies.js';
 import { check } from '../../src/lib/validation.js';
 import { categoryById, detailsSchema, locationSchema, styleById } from '../../src/lib/onboarding.js';
 import { colors, fonts, motion, space } from '../../src/theme.js';
@@ -127,6 +129,16 @@ export default function Building() {
         },
       });
       update('created', { contactSaved: true });
+    }
+
+    // Local stores answered where they deliver and their returns on the step before design.
+    const { delivery: answers, returns } = draftRef.current;
+    if (answers && categoryId === 'grocery' && !created.deliverySaved) {
+      const shipping = quickDeliverySettings(answers);
+      const trade = tradeFromForm(returns);
+      if (shipping.ok) await delivery.save(businessId, shipping.settings);
+      if (trade.ok) await policies.update(businessId, trade.patch);
+      update('created', { deliverySaved: true });
     }
 
     if (!created.themeSaved) {

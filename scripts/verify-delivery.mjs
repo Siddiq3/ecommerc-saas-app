@@ -10,7 +10,7 @@
 import assert from 'node:assert/strict';
 import { deliverySettingsSchema } from '@storeflick/validation';
 import {
-  blankMethod, estimateSummary, fromForm, priceSummary, toForm, withArea, withMethod, withoutMethod,
+  blankMethod, blankQuickDelivery, estimateSummary, fromForm, priceSummary, quickDeliverySettings, toForm, withArea, withMethod, withoutMethod,
 } from '../src/lib/delivery.js';
 
 const method = (overrides = {}) => ({
@@ -176,6 +176,27 @@ const errorsOf = (m, formChanges) => {
   assert.match(withArea(empty, '5000001').error, /pincode/, 'more than six digits');
   assert.match(withArea(empty, '').error, /pincode/);
   assert.equal(deliverySettingsSchema.safeParse(added.settings).success, true);
+}
+
+/* ───────────── Setup's quick delivery question ───────────── */
+
+{
+  const free = quickDeliverySettings(blankQuickDelivery('500001'));
+  assert.equal(free.ok, true, JSON.stringify(free.errors));
+  assert.equal(deliverySettingsSchema.safeParse(free.settings).success, true, 'free + pickup is a valid save');
+  assert.deepEqual(free.settings.serviceablePincodePrefixes, ['500001']);
+  assert.deepEqual(free.settings.methods.map((m) => [m.kind, m.primary, m.pricing.type, m.estimate.type]),
+    [['delivery', true, 'free', 'same_day'], ['pickup', false, 'free', 'same_day']]);
+
+  const paid = quickDeliverySettings({ ...blankQuickDelivery(''), charge: 'flat', fee: '30', freeAbove: '499', speed: 'next_day', pickup: false });
+  assert.equal(paid.ok, true, JSON.stringify(paid.errors));
+  assert.equal(deliverySettingsSchema.safeParse(paid.settings).success, true, 'flat fee, no pickup, everywhere');
+  assert.equal(paid.settings.methods.length, 1);
+  assert.deepEqual(paid.settings.methods[0].pricing, { type: 'flat', flatFee: 3000, tiers: { district: 0, state: 0, national: 0 }, freeAbove: 49900 }, 'rupees saved as paise');
+  assert.equal(paid.settings.methods[0].estimate.maxDays, 1);
+
+  assert.equal(quickDeliverySettings({ ...blankQuickDelivery(''), charge: 'flat', fee: '' }).ok, false, 'a fixed charge needs an amount');
+  assert.equal(quickDeliverySettings({ ...blankQuickDelivery(''), charge: 'flat', fee: '0' }).ok, false, 'a fixed charge above zero');
 }
 
 console.log('✓ Delivery settings: form conversion, payload, methods, areas and validation all behave.');
