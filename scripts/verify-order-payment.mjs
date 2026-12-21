@@ -5,7 +5,7 @@
  */
 import assert from 'node:assert/strict';
 import { timelineRows } from '../src/lib/orderTimeline.js';
-import { orderUpdateMessage, paymentReminderMessage } from '../src/lib/whatsapp.js';
+import { orderUpdateMessage, paymentReminderMessage, stampMessage } from '../src/lib/whatsapp.js';
 
 const at = '2026-12-21T04:48:00.000Z';
 const steps = (order) => timelineRows(order).map((r) => `${r.label}:${r.state}`);
@@ -41,3 +41,16 @@ assert.equal(orderUpdateMessage(unpaid, 'A1 Fruits', null), paymentReminderMessa
 assert.doesNotMatch(orderUpdateMessage({ ...unpaid, paymentStatus: 'PENDING_VERIFICATION' }, 'A1 Fruits', null), /not received/);
 
 console.log('✓ Unpaid UPI orders: "Awaiting payment" step, payment reminder on WhatsApp; cash orders unchanged.');
+
+// A delivered order that earned a punch-card stamp: the WhatsApp update says so, and how close the reward is.
+const stamped = { ...cod, orderNumber: 'ORD-000003', status: 'DELIVERED', customer: { name: 'Asha' }, loyaltyStamp: { count: 3, target: 10, rewardText: '1 kg apples free', completed: false } };
+const stampText = orderUpdateMessage(stamped, 'Fresh Fruits', 'https://fruits.storeflick.in/track');
+assert.equal(stampText, stampMessage(stamped, 'Fresh Fruits', 'https://fruits.storeflick.in/track'));
+assert.match(stampText, /You now have 3 of 10/);
+assert.match(stampText, /Only 7 more stamps for 1 kg apples free/);
+assert.match(stampText, /fruits\.storeflick\.in\/track/);
+const full = stampMessage({ ...stamped, loyaltyStamp: { ...stamped.loyaltyStamp, count: 10, completed: true } }, 'Fresh Fruits');
+assert.match(full, /Your card is full/);
+assert.doesNotMatch(full, /track/);
+assert.doesNotMatch(orderUpdateMessage({ ...stamped, loyaltyStamp: undefined }, 'Fresh Fruits'), /stamp/);
+console.log('stamp message ok');

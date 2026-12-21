@@ -25,7 +25,7 @@ import { useAsync, useAction } from '../../src/lib/useAsync.js';
 import { check } from '../../src/lib/validation.js';
 import { orders as ordersApi, payments as paymentsApi } from '../../src/api/endpoints.js';
 import { formatDate, quantityText, relativeTime } from '../../src/lib/format.js';
-import { codConfirmMessage, orderUpdateMessage, paymentReminderMessage, waLink } from '../../src/lib/whatsapp.js';
+import { codConfirmMessage, orderUpdateMessage, paymentReminderMessage, stampMessage, waLink } from '../../src/lib/whatsapp.js';
 import { storeUrl } from '../../src/lib/storefront.js';
 import { invoiceHtml } from '../../src/lib/invoiceHtml.js';
 import * as Print from 'expo-print';
@@ -309,6 +309,29 @@ export default function OrderDetail() {
         </Card>
       ) : null}
 
+      {order.loyaltyStamp ? (
+        <Card style={styles.stampCard}>
+          <Row gap={space.md} align="flex-start">
+            <Ionicons name="ribbon-outline" size={22} color={colors.success} />
+            <View style={{ flex: 1 }}>
+              <Body strong>{t('Stamp given: {count} of {target}', { count: order.loyaltyStamp.count, target: order.loyaltyStamp.target })}</Body>
+              <Caption>
+                {order.loyaltyStamp.completed
+                  ? t('The card is full. Reward: {reward}. When you give it, enter code {code} under Punch card → Redeem reward.', { reward: order.loyaltyStamp.rewardText, code: order.loyaltyStamp.redeemCode })
+                  : t('Let the customer know. It brings them back for: {reward}', { reward: order.loyaltyStamp.rewardText })}
+              </Caption>
+            </View>
+          </Row>
+          {order.customer?.mobile ? (
+            <Button
+              title={t('Share on WhatsApp')}
+              icon={<Ionicons name="logo-whatsapp" size={18} color={colors.surface} />}
+              onPress={() => openWhatsApp(stampMessage(order, storeName, trackUrl))}
+            />
+          ) : null}
+        </Card>
+      ) : null}
+
       <Alert message={actionError?.message} />
 
       <Card style={styles.card}>
@@ -568,6 +591,7 @@ const styles = StyleSheet.create({
   innerDivider: { marginVertical: space.md },
 
   verifyCard: { marginBottom: space.lg, borderColor: colors.warning, borderWidth: 1, gap: space.md },
+  stampCard: { marginBottom: space.lg, borderColor: colors.success, borderWidth: 1, gap: space.md },
   utrBox: { backgroundColor: colors.canvas, borderRadius: radius.md, padding: space.md },
   utr: { ...type.money, fontSize: 17, letterSpacing: 1 },
   screenshot: { width: '100%', height: 220, borderRadius: radius.md, backgroundColor: colors.canvas },

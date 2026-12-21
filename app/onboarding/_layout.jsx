@@ -26,6 +26,7 @@ export default function OnboardingLayout() {
       <Stack.Screen name="details" />
       <Stack.Screen name="location" />
       <Stack.Screen name="delivery" />
+      <Stack.Screen name="loyalty" />
       <Stack.Screen name="design" />
       <Stack.Screen name="building" options={{ gestureEnabled: false, animation: 'fade', animationDuration: 500 }} />
       <Stack.Screen name="ready" options={{ gestureEnabled: false, animation: 'fade', animationDuration: 600 }} />

@@ -43,6 +43,21 @@ export const paymentReminderMessage = (order, store, trackUrl) => [
   ...(trackUrl ? [`You can do it here: ${trackUrl} (order number ${order.orderNumber} and your mobile number)`] : []),
 ].join('\n');
 
+/** A delivered order earned a punch-card stamp: tell the customer, with how close the reward is. */
+export const stampMessage = (order, store, trackUrl) => {
+  const { count, target, rewardText, completed } = order.loyaltyStamp;
+  const left = target - count;
+  return [
+    `Hi ${order.customer?.name ?? ''}, thank you for shopping with ${store}! 🙏`,
+    '',
+    `You got 1 stamp on your ${store} card for order ${order.orderNumber} ⭐ You now have ${count} of ${target}.`,
+    completed
+      ? `Your card is full 🎉 Your reward: ${rewardText}. Reply to this message to claim it.`
+      : `Only ${left} more ${left === 1 ? 'stamp' : 'stamps'} for ${rewardText}. Shop more, get more! 🛍️`,
+    ...(trackUrl ? ['', `See your card: ${trackUrl} (order number ${order.orderNumber} and your mobile number)`] : []),
+  ].join('\n');
+};
+
 /** The update that fits the order's current status. */
 export const orderUpdateMessage = (order, store, trackUrl) => {
   const hi = `Hi ${order.customer?.name ?? ''},`;
@@ -65,6 +80,7 @@ export const orderUpdateMessage = (order, store, trackUrl) => {
       return `${hi} your ${id} from ${store} has been shipped 🚚${courier ? `\n${courier}` : ''}${track}`;
     }
     case 'DELIVERED':
+      if (order.loyaltyStamp) return stampMessage(order, store, trackUrl);
       return `${hi} your ${id} has been delivered. Thank you for shopping with ${store}! 🙏 We would love to see you again.`;
     case 'CANCELLED':
     case 'REJECTED':

@@ -41,7 +41,9 @@ const initial = {
    * repeating what already succeeded. `POST /businesses` is not repeatable — a second call
    * is refused because the owner already has a store.
    */
-  created: { business: null, contactSaved: false, deliverySaved: false, themeSaved: false },
+  /** The optional punch card: `on` once the owner turns it on; skipping leaves it off. `tried` shows the errors. */
+  loyalty: { on: false, tried: false, target: '10', rewardText: '' },
+  created: { business: null, contactSaved: false, deliverySaved: false, loyaltySaved: false, themeSaved: false },
 };
 
 const OnboardingContext = createContext(null);

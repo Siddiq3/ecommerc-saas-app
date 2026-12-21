@@ -51,7 +51,7 @@ export default function Location() {
           title="Continue"
           size="lg"
           disabled={!result.ok}
-          onPress={() => router.push(['books', 'agri', 'garage', 'pharmacy'].includes(draft.usage) ? '/onboarding/building' : draft.categoryId === 'grocery' ? '/onboarding/delivery' : '/onboarding/design')}
+          onPress={() => router.push(draft.categoryId === 'grocery' && !['books', 'agri', 'garage', 'pharmacy'].includes(draft.usage) ? '/onboarding/delivery' : '/onboarding/loyalty')}
         />
       }
     >

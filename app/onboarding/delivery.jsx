@@ -58,7 +58,7 @@ export default function Delivery() {
       setErrors({ ...(shipping.errors ?? {}), returns: trade.error });
       return;
     }
-    router.push('/onboarding/design');
+    router.push('/onboarding/loyalty');
   };
 
   return (

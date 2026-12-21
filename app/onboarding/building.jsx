@@ -13,7 +13,7 @@ import { useAuth } from '../../src/state/auth.jsx';
 import { usePlan } from '../../src/state/plan.jsx';
 import { useT } from '../../src/state/locale.jsx';
 import { msg } from '../../src/lib/i18n.js';
-import { businesses, delivery, policies, storeSettings } from '../../src/api/endpoints.js';
+import { businesses, delivery, loyalty, policies, storeSettings } from '../../src/api/endpoints.js';
 import { quickDeliverySettings } from '../../src/lib/delivery.js';
 import { tradeFromForm } from '../../src/lib/policies.js';
 import { check } from '../../src/lib/validation.js';
@@ -139,6 +139,14 @@ export default function Building() {
       if (shipping.ok) await delivery.save(businessId, shipping.settings);
       if (trade.ok) await policies.update(businessId, trade.patch);
       update('created', { deliverySaved: true });
+    }
+
+    // The punch card, if turned on. Already there (a retry after the create went through) counts as done.
+    const card = draftRef.current.loyalty;
+    if (card.on && !created.loyaltySaved) {
+      await loyalty.create(businessId, { name: 'Loyalty card', target: Number(card.target), rewardText: card.rewardText.trim() })
+        .catch((error) => { if (error?.code !== ERROR_CODES.LOYALTY_PROGRAM_EXISTS) throw error; });
+      update('created', { loyaltySaved: true });
     }
 
     if (!created.themeSaved) {
