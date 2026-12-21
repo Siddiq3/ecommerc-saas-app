@@ -32,6 +32,17 @@ export const codConfirmMessage = (order, store) => [
   'Please reply *YES* to confirm, and keep the cash ready at delivery.',
 ].join('\n');
 
+/** A UPI order placed but not paid yet: a polite nudge to pay and send the reference. */
+export const paymentReminderMessage = (order, store, trackUrl) => [
+  `Hi ${order.customer?.name ?? ''}, thank you for ordering from ${store}! 🙏`,
+  '',
+  `Order ${order.orderNumber}: ${itemsLine(order.items)}`,
+  `Total: ${rupees(order.totals?.total)} (UPI)`,
+  '',
+  'We have not received your UPI payment yet. Please pay and share the payment reference (UTR) so we can start your order.',
+  ...(trackUrl ? [`You can do it here: ${trackUrl} (order number ${order.orderNumber} and your mobile number)`] : []),
+].join('\n');
+
 /** The update that fits the order's current status. */
 export const orderUpdateMessage = (order, store, trackUrl) => {
   const hi = `Hi ${order.customer?.name ?? ''},`;
@@ -40,6 +51,7 @@ export const orderUpdateMessage = (order, store, trackUrl) => {
   switch (order.status) {
     case 'NEW':
     case 'PENDING_PAYMENT':
+      if (order.paymentStatus === 'PENDING_SUBMISSION') return paymentReminderMessage(order, store, trackUrl);
       return `${hi} we have received your ${id} (${rupees(order.totals?.total)}) at ${store}. We will update you soon.${track}`;
     case 'PAYMENT_VERIFIED':
     case 'CONFIRMED':

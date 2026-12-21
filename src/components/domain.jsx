@@ -6,7 +6,7 @@ import {
 import { Body, Caption, Pill, Row, Touchable } from './ui.jsx';
 import { colors, fonts, radius, space, type } from '../theme.js';
 import { formatMoney, formatDate, initials, shortAgo } from '../lib/format.js';
-import { msg } from '../lib/i18n.js';
+import { timelineRows } from '../lib/orderTimeline.js';
 import { useT } from '../state/locale.jsx';
 import { DietMark } from './DietMark.jsx';
 import { useAuth } from '../state/auth.jsx';
@@ -231,48 +231,8 @@ export const SectionHeader = ({ title, action, onAction }) => (
  * `order.timeline` supplies the real timestamps; the spine supplies the shape, so an order
  * that skipped a step still reads as continuous.
  */
-const ORDER_SPINE = [
-  { key: 'placed', label: msg('Order placed'), matches: ['NEW', 'PENDING_PAYMENT'] },
-  { key: 'confirmed', label: msg('Confirmed'), matches: ['PAYMENT_VERIFIED', 'CONFIRMED'] },
-  { key: 'preparing', label: msg('Preparing'), matches: ['PREPARING', 'READY_TO_SHIP'] },
-  { key: 'shipped', label: msg('On its way'), matches: ['SHIPPED'] },
-  { key: 'delivered', label: msg('Delivered'), matches: ['DELIVERED'] },
-];
-
-const SPINE_INDEX = ORDER_SPINE.reduce((acc, step, i) => {
-  step.matches.forEach((s) => { acc[s] = i; }); return acc;
-}, {});
-
 export const OrderTimeline = ({ order }) => {
-  // The owner API sends the order as stored, so its status changes are `history`; `timeline` is the customer shape.
-  const history = order.history ?? order.timeline ?? [];
-  const timeFor = (matches) => {
-    const entry = [...history].reverse().find((e) => matches.includes(e.status));
-    return entry?.at ?? null;
-  };
-
-  const terminal = order.status === 'CANCELLED' || order.status === 'REJECTED';
-  const currentIndex = SPINE_INDEX[order.status] ?? (terminal ? -1 : 0);
-
-  const rows = ORDER_SPINE.map((step, index) => {
-    const at = timeFor(step.matches);
-    // The current step is still happening, except the last one: a delivered order is finished, not in progress.
-    const finished = index === currentIndex && index === ORDER_SPINE.length - 1;
-    let state = 'todo';
-    if (at || index < currentIndex || finished) state = 'done';
-    if (index === currentIndex && !terminal && !finished) state = 'active';
-    return { ...step, at, state };
-  });
-
-  if (terminal) {
-    const at = timeFor([order.status]);
-    rows.push({
-      key: 'terminal',
-      label: order.status === 'CANCELLED' ? msg('Cancelled') : msg('Payment rejected'),
-      at,
-      state: 'cancelled',
-    });
-  }
+  const rows = timelineRows(order);
 
   return (
     <View>

@@ -25,7 +25,7 @@ import { useAsync, useAction } from '../../src/lib/useAsync.js';
 import { check } from '../../src/lib/validation.js';
 import { orders as ordersApi, payments as paymentsApi } from '../../src/api/endpoints.js';
 import { formatDate, quantityText, relativeTime } from '../../src/lib/format.js';
-import { codConfirmMessage, orderUpdateMessage, waLink } from '../../src/lib/whatsapp.js';
+import { codConfirmMessage, orderUpdateMessage, paymentReminderMessage, waLink } from '../../src/lib/whatsapp.js';
 import { storeUrl } from '../../src/lib/storefront.js';
 import { invoiceHtml } from '../../src/lib/invoiceHtml.js';
 import * as Print from 'expo-print';
@@ -166,6 +166,8 @@ export default function OrderDetail() {
   if (!order) return null;
 
   const awaitingVerification = order.paymentStatus === 'PENDING_VERIFICATION';
+  // UPI chosen, nothing paid or reported yet: the owner should nudge the customer before preparing anything.
+  const awaitingPayment = order.paymentStatus === 'PENDING_SUBMISSION' && order.status === 'PENDING_PAYMENT';
   const canCancel = !['DELIVERED', 'CANCELLED', 'REJECTED'].includes(order.status);
   const actionError = statusError ?? verifyError ?? rejectError ?? cancelError;
 
@@ -223,7 +225,7 @@ export default function OrderDetail() {
               // Quieter while a payment waits to be checked: that card holds the one primary action.
               <Button
                 title={t('Update status')}
-                variant={awaitingVerification ? 'secondary' : 'primary'}
+                variant={awaitingVerification || awaitingPayment ? 'secondary' : 'primary'}
                 full={false}
                 style={{ flex: 1.4 }}
                 onPress={() => openSheet('status')}
@@ -280,6 +282,30 @@ export default function OrderDetail() {
             <Button title={t('Payment received')} onPress={() => openSheet('verify')} />
             <Button title={t('Not received')} variant="secondary" onPress={() => openSheet('reject')} />
           </View>
+        </Card>
+      ) : null}
+
+      {awaitingPayment ? (
+        <Card style={styles.verifyCard}>
+          <Row gap={space.md} align="flex-start">
+            <Ionicons name="time-outline" size={22} color={colors.warning} />
+            <View style={{ flex: 1 }}>
+              <Body strong>{t('Not paid yet')}</Body>
+              <Caption>
+                {t('The customer chose UPI but has not paid {amount} yet. Call or WhatsApp to remind them before you prepare the order.', { amount: formatMoney(order.totals?.total) })}
+              </Caption>
+            </View>
+          </Row>
+          {order.customer?.mobile ? (
+            <View style={styles.verifyActions}>
+              <Button
+                title={t('Remind on WhatsApp')}
+                icon={<Ionicons name="logo-whatsapp" size={18} color={colors.surface} />}
+                onPress={() => openWhatsApp(paymentReminderMessage(order, storeName, trackUrl))}
+              />
+              <Button title={t('Call customer')} variant="secondary" onPress={callCustomer} />
+            </View>
+          ) : null}
         </Card>
       ) : null}
 
